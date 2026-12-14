@@ -1,0 +1,32 @@
+# Render Blueprint — Dashboard ARMA
+# Sube este repositorio a GitHub y en Render elige "New + > Blueprint"
+# y selecciona este archivo render.yaml. Render crea el servicio web
+# y la base de datos Postgres y los conecta automáticamente.
+services:
+  - type: web
+    name: dashboard-arma
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SEED_DEMO
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dashboard-arma-db
+          property: connectionString
+      # Las credenciales de terceros se agregan manualmente cuando cada integración esté implementada.
+
+databases:
+  - name: dashboard-arma-db
+    plan: free
+    databaseName: dashboard_arma
+    user: dashboard_arma

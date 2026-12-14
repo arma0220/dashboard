@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard ARMA — Tu equipo en buenas manos</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="logo">ARMA<span class="dot">•</span></div>
+  <div>
+    <h1>Dashboard ARMA</h1>
+    <p>ARMA Soluciones Informáticas · Tu equipo en buenas manos</p>
+  </div>
+  <span class="badge" id="mode">Prototipo</span>
+</header>
+
+<main>
+  <section class="cards" id="summary">
+    <div class="card"><span>Ventas pagadas</span><strong id="ventas">$0</strong></div>
+    <div class="card"><span>Órdenes abiertas</span><strong id="abiertas">0</strong></div>
+    <div class="card"><span>Listas para entregar</span><strong id="listas">0</strong></div>
+    <div class="card"><span>Productos con stock bajo</span><strong id="stock">0</strong></div>
+  </section>
+
+  <p class="notice" id="notice">Conecta la base de datos (DATABASE_URL) para ver tus datos reales. Sin claves, pagos y facturación son de prueba y no cobran nada.</p>
+
+  <nav class="tabs">
+    <button data-tab="orders" class="active">Órdenes</button>
+    <button data-tab="products">Inventario</button>
+    <button data-tab="payments">Pagos</button>
+    <button data-tab="invoices">Facturas</button>
+    <button data-tab="shipments">Envíos</button>
+    <button data-tab="suppliers">Proveedores</button>
+    <button data-tab="integrations">Conexiones</button>
+  </nav>
+
+  <section class="panel">
+    <h2 id="panel-title">Órdenes</h2>
+    <div id="panel">Cargando…</div>
+  </section>
+
+  <section class="panel">
+    <h2>Nueva orden</h2>
+    <form id="order-form">
+      <input name="customer_name" placeholder="Nombre del cliente" required>
+      <input name="customer_phone" placeholder="Teléfono / WhatsApp">
+      <select name="type">
+        <option value="venta">Venta</option>
+        <option value="reparacion">Reparación</option>
+        <option value="cotizacion">Cotización</option>
+      </select>
+      <input name="description" placeholder="¿Qué equipo es / qué necesita?">
+      <input name="total" type="number" min="0" step="0.01" placeholder="Total MXN">
+      <button type="submit">Crear orden</button>
+    </form>
+    <p class="muted">Contacto ARMA: WhatsApp 2291506400 · ranulfto@gmail.com · Infonavit Buena Vista, Veracruz Puerto.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
