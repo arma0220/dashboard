@@ -17,6 +17,9 @@ Marca cada punto antes de decir que está en producción.
 - [ ] En incógnito, `https://dashboard-arma.onrender.com` redirige al login y pide usuario y contraseña.
 - [ ] Una contraseña incorrecta falla, la correcta entra y **Cerrar sesión** vuelve al login.
 - [ ] Sin sesión, `/api/orders` responde `401` y solo `/api/health` es público.
+- [ ] (Opcional, invitado) En Render > Environment puse `GUEST_USER` y `GUEST_PASSWORD` (fuerte, 10+ caracteres, distinta de la del admin), nunca en GitHub. Sin esas variables, el invitado queda deshabilitado y el admin entra igual.
+- [ ] (Opcional, invitado) En incógnito entré como invitado: se ve **Invitado · solo lectura**, no aparece el formulario de nueva orden, un intento de escritura responde `403` y **Cerrar sesión** vuelve al login. Como admin, el acceso completo sigue igual.
+- [ ] (Opcional, invitado) Sé cómo desactivarlo: borrar `GUEST_USER` y `GUEST_PASSWORD` en Render > Environment, guardar y redesplegar.
 - [ ] Apliqué `db/schema.sql` (una sola vez).
 - [ ] Apliqué `db/seed.sql` solo si quiero los datos de ejemplo. Si ya tengo datos reales, no lo aplico.
 - [ ] El panel muestra el resumen y las órdenes demo.
@@ -26,6 +29,7 @@ Marca cada punto antes de decir que está en producción.
 
 - [ ] `ADMIN_USER`, `ADMIN_PASSWORD` y `SESSION_SECRET` están solo en Render > Environment, no son los de ejemplo y no están en GitHub. Si faltan, revisé Logs: el panel queda bloqueado sin contraseña por defecto.
 - [ ] Nadie más tiene las claves de producción.
+- [ ] No compartí la contraseña admin con invitados o clientes; quien solo debe ver usa el usuario invitado de solo lectura.
 
 ## Para cobrar de verdad (uno por uno, en prueba primero)
 

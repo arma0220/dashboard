@@ -33,8 +33,30 @@ Configúralas en **Render > `dashboard-arma` > Environment > Add Environment Var
 | `ADMIN_USER` | Tu usuario de acceso, por ejemplo `admin`. |
 | `ADMIN_PASSWORD` | Una contraseña fuerte, única y de al menos 10 caracteres. |
 | `SESSION_SECRET` | Un secreto largo y único, de al menos 32 caracteres. Puedes generarlo con `openssl rand -hex 32`. |
+| `GUEST_USER` | Opcional. Usuario invitado de solo lectura, por ejemplo `invitado`. Déjala vacía si no quieres invitado. |
+| `GUEST_PASSWORD` | Opcional. Contraseña del invitado, fuerte y de al menos 10 caracteres, distinta de la del admin. |
 
 Después pulsa **Save Changes** y redespliega (**Manual Deploy > Deploy latest commit**, si Render no lo hace solo). Si falta `ADMIN_PASSWORD` o `SESSION_SECRET`, si siguen los valores de ejemplo o si son demasiado cortos, el servidor lo avisa en **Logs** y el panel queda bloqueado: **no hay contraseña por defecto**.
+
+### Usuario invitado (solo lectura)
+
+Si quieres que otra persona vea el dashboard sin poder cambiar nada, crea un usuario invitado. **Nunca compartas tu contraseña admin con invitados o clientes**: para ellos es este usuario.
+
+- El **admin** tiene acceso completo. El **invitado** solo puede ver: resumen, órdenes, inventario, pagos, facturas, envíos, proveedores y conexiones. Ojo, eso incluye ver datos de clientes que estén en esas listas, así que dale el acceso solo a gente de confianza.
+- El servidor impone el solo lectura, no solo la pantalla: si un invitado intenta crear una orden, marcar un pago como pagado, sincronizar un proveedor o cualquier otra escritura (`POST`/`PUT`/`PATCH`/`DELETE`), el servidor responde `403`. En el panel se ve la etiqueta **Invitado · solo lectura** y no aparece el formulario de nueva orden.
+- Es opcional: si `GUEST_USER` y `GUEST_PASSWORD` no están configuradas, si falta una, si la contraseña tiene menos de 10 caracteres o si el usuario es igual al admin, el invitado queda **deshabilitado** y el acceso admin sigue funcionando igual.
+
+Para crearlo en un dashboard que ya está en Render:
+
+1. **Respalda primero** tu repo actual `dashboard` (el código desplegado pudo modificarse fuera de este paquete).
+2. Sube el código nuevo al repo **`dashboard`** en GitHub: `server.js` y todo `public/*` (`index.html`, `login.html`, `arma-logo.jpg`, `styles.css`, `app.js`). Opcional: `README.md`, `DEPLOY.md`, `.env.example` y `render.yaml`. No subas ninguna contraseña.
+3. En **Render > `dashboard-arma` > Environment > Add Environment Variable**, agrega:
+   - `GUEST_USER` = el usuario invitado que quieras, por ejemplo `invitado`
+   - `GUEST_PASSWORD` = una contraseña fuerte, única, de al menos 10 caracteres y distinta de la del admin
+4. Pulsa **Save Changes** (o **Save, rebuild, and deploy**) y redespliega si Render no lo hace solo.
+5. Prueba en incógnito: entra como invitado, confirma que se ve **Invitado · solo lectura**, que no aparece el formulario de nueva orden y que **Cerrar sesión** vuelve al login. Entra también como admin para confirmar que tu acceso completo sigue igual.
+
+Para **desactivar** el invitado: en **Render > `dashboard-arma` > Environment** borra `GUEST_USER` y `GUEST_PASSWORD` (o déjalas vacías), guarda y redespliega. El admin sigue entrando igual y las sesiones de invitado dejan de valer.
 
 ### Actualizar un dashboard que ya está en Render
 
@@ -45,7 +67,7 @@ Si tu dashboard ya vive en Render y solo quieres agregarle el login:
    - `server.js` (en la raíz del repo)
    - todo `public/*`: `index.html`, `login.html`, `arma-logo.jpg`, `styles.css` y `app.js`
    - opcional, para dejar la documentación al día: `README.md`, `DEPLOY.md`, `.env.example` y `render.yaml`
-3. En **Render > `dashboard-arma` > Environment**, agrega `ADMIN_USER`, `ADMIN_PASSWORD` y `SESSION_SECRET` con valores reales (nunca en GitHub).
+3. En **Render > `dashboard-arma` > Environment**, agrega `ADMIN_USER`, `ADMIN_PASSWORD` y `SESSION_SECRET` con valores reales (nunca en GitHub). Si quieres invitado de solo lectura, agrega también `GUEST_USER` y `GUEST_PASSWORD` (ver **Usuario invitado**).
 4. Redespliega en Render y prueba en una ventana de incógnito: debe pedir usuario y contraseña, una contraseña incorrecta debe fallar, la correcta debe entrar y **Cerrar sesión** debe volver al login.
 
 > El repo de la página principal (`arma` / `arma0220.github.io`) no se toca para esto. El login va en el repo **`dashboard`**, que es el que Render despliega.
@@ -199,6 +221,7 @@ Sin `DATABASE_URL`, el servidor arranca en modo demo y la API responde que falta
 ## Seguridad mínima antes de usarlo con clientes
 
 - Configura `ADMIN_USER`, `ADMIN_PASSWORD` y `SESSION_SECRET` solo en Render > Environment (no dejes los de ejemplo y nunca los subas a GitHub). Si faltan, el panel queda bloqueado a propósito.
+- Nunca compartas la contraseña admin con invitados o clientes. Si alguien solo debe ver, créale el usuario invitado de solo lectura (`GUEST_USER` / `GUEST_PASSWORD`) y desactívalo borrando esas variables cuando ya no lo necesite.
 - No subas `.env` a GitHub. Solo `.env.example`.
 - No compartas las claves de producción por WhatsApp o correo sin cifrar.
 - Haz un respaldo de la base antes de borrar los datos de ejemplo (`seed.sql`).
