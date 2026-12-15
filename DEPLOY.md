@@ -1,43 +1,44 @@
-# Despliegue de Dashboard ARMA
+# Checklist final — Dashboard ARMA en Render
 
-## Antes de empezar
+Marca cada punto antes de decir que está en producción.
 
-- Repositorio GitHub privado recomendado: `dashboard-arma`.
-- No subir archivos `.env` ni credenciales reales.
-- `ADMIN_USER` y `ADMIN_PASSWORD` se capturan como variables privadas en Render.
-- Esta versión protege el panel y todas las rutas `/api/*` mediante autenticación HTTP Basic sobre HTTPS.
+## Antes de subirlo
 
-## 1. GitHub
+- [ ] Respaldé mi repo actual `dashboard` antes de reemplazar archivos (el código en Render pudo cambiar fuera de este paquete; ej. captura “En vivo” vs paquete “Prototipo”).
+- [ ] Subí a GitHub, repo `dashboard`: `server.js` y todo `public/*` (`index.html`, `login.html`, `arma-logo.jpg`, `styles.css`, `app.js`). Si es instalación nueva, subí todo el contenido de esta carpeta.
+- [ ] Revisé que NO subí el archivo `.env` ni ninguna clave real.
+- [ ] El archivo `.env.example` sí está subido, con placeholders, no con claves.
 
-Sube el contenido de esta carpeta al nivel raíz del repositorio. Deben quedar `server.js`, `package.json`, `render.yaml`, `db/` y `public/` directamente en la raíz.
+## En Render
 
-## 2. Render Blueprint
+- [ ] Creé el Blueprint (`New + > Blueprint`) y se crearon `dashboard-arma` y `dashboard-arma-db`.
+- [ ] En Render > `dashboard-arma` > Environment puse `ADMIN_USER`, `ADMIN_PASSWORD` (fuerte, 10+ caracteres) y `SESSION_SECRET` (32+ caracteres), nunca en GitHub.
+- [ ] Redesplegué después de poner las variables y el despliegue terminó en verde.
+- [ ] En incógnito, `https://dashboard-arma.onrender.com` redirige al login y pide usuario y contraseña.
+- [ ] Una contraseña incorrecta falla, la correcta entra y **Cerrar sesión** vuelve al login.
+- [ ] Sin sesión, `/api/orders` responde `401` y solo `/api/health` es público.
+- [ ] Apliqué `db/schema.sql` (una sola vez).
+- [ ] Apliqué `db/seed.sql` solo si quiero los datos de ejemplo. Si ya tengo datos reales, no lo aplico.
+- [ ] El panel muestra el resumen y las órdenes demo.
+- [ ] La pestaña **Conexiones** muestra todo en `sin_conectar` (esperado sin claves).
 
-1. Entra a https://dashboard.render.com.
-2. Selecciona **New + > Blueprint**.
-3. Conecta GitHub y elige el repositorio `dashboard-arma`.
-4. Render leerá `render.yaml` y propondrá el servicio web y PostgreSQL.
-5. Cuando solicite `ADMIN_USER` y `ADMIN_PASSWORD`, captura un usuario y una contraseña larga, única y que no uses en otros sitios.
-6. Confirma **Apply** y espera el despliegue.
+## Seguridad
 
-El servidor aplica automáticamente `db/schema.sql` al iniciar. Si `SEED_DEMO=true`, también carga los registros de demostración de forma idempotente. No hace falta Shell ni ejecutar `psql` manualmente.
+- [ ] `ADMIN_USER`, `ADMIN_PASSWORD` y `SESSION_SECRET` están solo en Render > Environment, no son los de ejemplo y no están en GitHub. Si faltan, revisé Logs: el panel queda bloqueado sin contraseña por defecto.
+- [ ] Nadie más tiene las claves de producción.
 
-## 3. Verificación
+## Para cobrar de verdad (uno por uno, en prueba primero)
 
-1. Abre `https://dashboard-arma.onrender.com` (usa la URL exacta que Render asigne).
-2. El navegador solicitará usuario y contraseña.
-3. Confirma que aparece el panel con los registros de demostración.
-4. Comprueba `https://TU-SERVICIO.onrender.com/api/health`; debe devolver `ok: true` y `db: conectada`.
-5. Sin credenciales, las demás rutas y el panel deben responder `401`.
+- [ ] Mercado Pago: Access Token + Public Key en Render. Cobro de prueba OK.
+- [ ] Stripe (si se usa): Secret + Publishable en Render. Cobro de prueba OK.
+- [ ] Facturación: `BUSINESS_RFC` + usuario/contraseña del PAC en Render. Factura de prueba con UUID OK.
+- [ ] Envíos: API key de Estafeta / DHL / FedEx en Render. Guía de prueba OK.
+- [ ] Proveedores: API key de Syscom / CVA / Ingram / CompuSoluciones en Render. Sincronización OK.
 
-## 4. Datos de demostración
+## Limpieza final
 
-`SEED_DEMO=true` agrega clientes, órdenes y productos ficticios. Cuando quieras iniciar con datos vacíos, cambia `SEED_DEMO=false` en Render y elimina manualmente los registros demo existentes si ya fueron insertados. El esquema no borra tablas ni datos.
+- [ ] Borré o edité los datos de ejemplo que no quiero (órdenes, productos y clientes demo).
+- [ ] Probé crear una orden nueva, marcarla pagada y revisar que la factura quede en `pendiente` (sin PAC) o emitida (con PAC).
+- [ ] Guardé en un lugar seguro la URL de Render y la External Database URL (solo yo, no en el repo).
 
-## 5. Límites del plan gratuito
-
-Render Postgres gratuito tiene 1 GB y expira 30 días después de crearse; después existe una ventana de 14 días para actualizarlo antes de que Render elimine la base y sus datos. No tiene respaldos. El servicio web gratuito se suspende tras 15 minutos sin tráfico y tarda alrededor de un minuto en volver. Úsalo solo para pruebas, nunca como única copia de información real del negocio.
-
-## 6. Integraciones
-
-El dashboard todavía no procesa cobros, timbra CFDI, genera guías ni consulta catálogos reales. Configurar una API key por sí solo no implementa esas integraciones. Esos módulos requieren desarrollo y pruebas independientes.
+Si algo falla, revisa primero: `Render > dashboard-arma > Logs` y `Render > dashboard-arma > Environment`.

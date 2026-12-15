@@ -5,25 +5,51 @@
 services:
   - type: web
     name: dashboard-arma
-    runtime: node
+    env: node
     plan: free
-    buildCommand: npm ci
+    buildCommand: npm install
     startCommand: node server.js
-    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: ADMIN_USER
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false
-      - key: SEED_DEMO
-        value: "true"
       - key: DATABASE_URL
         fromDatabase:
           name: dashboard-arma-db
           property: connectionString
-      # Las credenciales de terceros se agregan manualmente cuando cada integración esté implementada.
+      # Las claves reales NO van aquí. Se configuran después en
+      # Render > dashboard-arma > Environment, con los valores
+      # de tu cuenta de cada proveedor (ver .env.example).
+      # Inicio de sesión obligatorio: valores reales SOLO en Render > Environment.
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: MERCADO_PAGO_ACCESS_TOKEN
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: FACTURAMA_USER
+        sync: false
+      - key: FACTURAMA_PASSWORD
+        sync: false
+      - key: ESTAFETA_API_KEY
+        sync: false
+      - key: DHL_API_KEY
+        sync: false
+      - key: FEDEX_API_KEY
+        sync: false
+      - key: SYSCOM_API_KEY
+        sync: false
+      - key: CVA_API_KEY
+        sync: false
+      - key: INGRAM_API_KEY
+        sync: false
+      - key: COMPUSOLUCIONES_API_KEY
+        sync: false
 
 databases:
   - name: dashboard-arma-db
