@@ -30,3 +30,7 @@ form{display:flex;gap:8px;flex-wrap:wrap}input,select{padding:10px;border-radius
 button[type=submit]{background:var(--cyan);border:0;color:#06222b;font-weight:700;padding:10px 18px;border-radius:8px;cursor:pointer}
 .muted{color:var(--muted);font-size:13px}
 @media(max-width:600px){.top-actions{margin-left:0}.top h1{font-size:19px}.login-card{padding:22px}}
+
+.role-badge{background:transparent;color:#fff;border:1px solid #5b67b8;font-weight:700;padding:6px 12px;border-radius:20px;font-size:13px}
+.role-badge.guest{border-color:#ffb84d;color:#ffd9a0}
+.readonly-notice{background:#3a2c10;color:#ffd9a0;border:1px solid #ffb84d;border-radius:10px;padding:12px}

@@ -1,7 +1,28 @@
 // Dashboard ARMA — frontend mínimo. Lee la API del mismo servidor.
 let tab = 'orders';
+let currentRole = null;
 const titles = { orders: 'Órdenes', products: 'Inventario propio', payments: 'Pagos', invoices: 'Facturas', shipments: 'Envíos', suppliers: 'Proveedores', integrations: 'Conexiones' };
 function requireLogin(r) { if (r.status === 401) { location.href = '/login'; throw new Error('Sesión vencida. Inicia sesión otra vez.'); } return r; }
+
+async function loadMe() {
+  try {
+    const r = requireLogin(await fetch('/api/me'));
+    const me = await r.json();
+    currentRole = me.role;
+    const badge = document.getElementById('role-badge');
+    if (me.role === 'guest') {
+      badge.textContent = 'Invitado · solo lectura';
+      badge.classList.add('guest');
+      document.getElementById('readonly-notice').hidden = false;
+      // Ocultar acciones de escritura; el servidor además rechaza con 403.
+      const panel = document.getElementById('new-order-panel');
+      if (panel) panel.hidden = true;
+    } else {
+      badge.textContent = 'Admin';
+      badge.classList.remove('guest');
+    }
+  } catch (e) { /* requireLogin ya redirige si la sesión venció */ }
+}
 const money = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 });
 
 async function loadSummary() {
@@ -44,8 +65,9 @@ document.getElementById('order-form').addEventListener('submit', async (e) => {
   data.total = Number(data.total || 0);
   const r = requireLogin(await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }));
   const out = await r.json();
+  if (r.status === 403) { alert(out.error || 'Usuario invitado: solo lectura.'); return; }
   if (out.error) { alert(out.error); return; }
-  e.target.reset(); loadSummary(); loadTab();
+  e.target.reset(); loadMe(); loadSummary(); loadTab();
 });
 
-loadSummary(); loadTab();
+loadMe(); loadSummary(); loadTab();

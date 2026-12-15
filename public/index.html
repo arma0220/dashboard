@@ -15,6 +15,7 @@
     <p>ARMA Soluciones Informáticas · Tu equipo en buenas manos</p>
   </div>
   <div class="top-actions">
+    <span class="role-badge" id="role-badge">Sesión</span>
     <span class="badge" id="mode">Prototipo</span>
     <form method="post" action="/logout">
       <button class="logout" type="submit">Cerrar sesión</button>
@@ -29,6 +30,8 @@
     <div class="card"><span>Listas para entregar</span><strong id="listas">0</strong></div>
     <div class="card"><span>Productos con stock bajo</span><strong id="stock">0</strong></div>
   </section>
+
+  <p class="readonly-notice" id="readonly-notice" hidden>Estás como <strong>Invitado · solo lectura</strong>: puedes ver el resumen y las listas, pero no crear, modificar ni borrar datos.</p>
 
   <p class="notice" id="notice">Conecta la base de datos (DATABASE_URL) para ver tus datos reales. Sin claves, pagos y facturación son de prueba y no cobran nada.</p>
 
@@ -47,7 +50,7 @@
     <div id="panel">Cargando…</div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="new-order-panel">
     <h2>Nueva orden</h2>
     <form id="order-form">
       <input name="customer_name" placeholder="Nombre del cliente" required>
