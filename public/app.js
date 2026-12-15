@@ -1,11 +1,12 @@
 // Dashboard ARMA — frontend mínimo. Lee la API del mismo servidor.
 let tab = 'orders';
 const titles = { orders: 'Órdenes', products: 'Inventario propio', payments: 'Pagos', invoices: 'Facturas', shipments: 'Envíos', suppliers: 'Proveedores', integrations: 'Conexiones' };
+function requireLogin(r) { if (r.status === 401) { location.href = '/login'; throw new Error('Sesión vencida. Inicia sesión otra vez.'); } return r; }
 const money = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 });
 
 async function loadSummary() {
   try {
-    const r = await fetch('/api/summary');
+    const r = requireLogin(await fetch('/api/summary'));
     const d = await r.json();
     if (d.error) throw new Error(d.error);
     document.getElementById('ventas').textContent = money(d.ventas_pagadas);
@@ -23,7 +24,7 @@ async function loadTab() {
   document.getElementById('panel-title').textContent = titles[tab];
   const el = document.getElementById('panel');
   try {
-    const r = await fetch('/api/' + tab);
+    const r = requireLogin(await fetch('/api/' + tab));
     const rows = await r.json();
     if (!rows.length) { el.innerHTML = '<p>Sin registros.</p>'; return; }
     const keys = Object.keys(rows[0]).filter((k) => !['created_at', 'updated_at'].includes(k));
@@ -41,7 +42,7 @@ document.getElementById('order-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   data.total = Number(data.total || 0);
-  const r = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const r = requireLogin(await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }));
   const out = await r.json();
   if (out.error) { alert(out.error); return; }
   e.target.reset(); loadSummary(); loadTab();

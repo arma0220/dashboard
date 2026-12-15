@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iniciar sesión — Dashboard ARMA</title>
+<link rel="icon" href="arma-logo.jpg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="login-body">
+<main class="login-wrap">
+  <section class="login-card" aria-labelledby="login-title">
+    <img class="login-logo" src="arma-logo.jpg" alt="ARMA Soluciones Informáticas">
+    <h1 id="login-title">Dashboard ARMA</h1>
+    <p class="muted">ARMA Soluciones Informáticas · Tu equipo en buenas manos</p>
+    <p>Inicia sesión para entrar al panel.</p>
+    <p class="login-error" id="login-error" role="alert" hidden></p>
+    <form class="login-form" method="post" action="/login">
+      <label for="username">Usuario</label>
+      <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+      <label for="password">Contraseña</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Entrar</button>
+    </form>
+  </section>
+</main>
+<script>
+  const error = new URLSearchParams(location.search).get('error');
+  const box = document.getElementById('login-error');
+  const messages = {
+    '1': 'Usuario o contraseña incorrectos. Revisa los datos e inténtalo otra vez.',
+    config: 'El acceso todavía no está configurado en el servidor. En Render, configura ADMIN_USER, ADMIN_PASSWORD y SESSION_SECRET en Environment y redespliega.',
+    rate: 'Demasiados intentos. Espera 15 minutos e inténtalo otra vez.'
+  };
+  if (messages[error]) {
+    box.textContent = messages[error];
+    box.hidden = false;
+  }
+</script>
+</body>
+</html>

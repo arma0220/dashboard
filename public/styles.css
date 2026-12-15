@@ -3,7 +3,22 @@
 .top{display:flex;align-items:center;gap:14px;padding:18px 20px;background:var(--navy);flex-wrap:wrap}
 .logo{height:54px;width:auto;max-width:220px;object-fit:contain;border-radius:8px;display:block}
 .top h1{margin:0;font-size:22px}.top p{margin:2px 0 0;color:var(--muted)}
-.badge{margin-left:auto;background:var(--cyan);color:#06222b;font-weight:700;padding:6px 12px;border-radius:20px}
+.badge{background:var(--cyan);color:#06222b;font-weight:700;padding:6px 12px;border-radius:20px}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top-actions form{margin:0}
+.logout{background:transparent;color:#fff;border:1px solid var(--cyan);font-weight:700;padding:7px 14px;border-radius:20px;cursor:pointer}
+.logout:hover{background:rgba(25,194,230,.15)}
+.login-body{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login-wrap{width:100%;max-width:430px;padding:0}
+.login-card{background:var(--card);border-radius:18px;padding:28px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.login-logo{display:block;width:min(280px,100%);height:auto;margin:0 auto 18px;border-radius:10px;object-fit:contain}
+.login-card h1{margin:0 0 4px;font-size:26px;text-align:center}
+.login-card p{text-align:center}
+.login-form{display:grid;gap:8px;margin-top:20px}
+.login-form label{font-weight:700;margin-top:8px}
+.login-form input{width:100%}
+.login-form button{background:var(--cyan);border:0;color:#06222b;font-weight:800;padding:12px 18px;border-radius:10px;cursor:pointer;margin-top:14px;font-size:16px}
+.login-error{background:#ffe1e1;color:#7a1010;border-radius:10px;padding:12px;text-align:left!important}
 main{max-width:1000px;margin:0 auto;padding:20px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .card{background:var(--card);border-radius:12px;padding:16px}.card span{color:var(--muted);font-size:13px}.card strong{display:block;font-size:26px;margin-top:6px}
@@ -14,4 +29,4 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;bord
 form{display:flex;gap:8px;flex-wrap:wrap}input,select{padding:10px;border-radius:8px;border:1px solid #444c85;background:#10153a;color:#fff;flex:1;min-width:160px}
 button[type=submit]{background:var(--cyan);border:0;color:#06222b;font-weight:700;padding:10px 18px;border-radius:8px;cursor:pointer}
 .muted{color:var(--muted);font-size:13px}
-@media(max-width:600px){.badge{margin-left:0}.top h1{font-size:19px}}
+@media(max-width:600px){.top-actions{margin-left:0}.top h1{font-size:19px}.login-card{padding:22px}}
