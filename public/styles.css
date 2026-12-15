@@ -1,7 +1,7 @@
 :root{--navy:#12163a;--cyan:#19c2e6;--bg:#0e1230;--card:#1a2050;--text:#fff;--muted:#aab3d6}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--text)}
 .top{display:flex;align-items:center;gap:14px;padding:18px 20px;background:var(--navy);flex-wrap:wrap}
-.logo{font-size:34px;font-weight:800;letter-spacing:2px}.logo .dot{color:var(--cyan)}
+.logo{height:54px;width:auto;max-width:220px;object-fit:contain;border-radius:8px;display:block}
 .top h1{margin:0;font-size:22px}.top p{margin:2px 0 0;color:var(--muted)}
 .badge{margin-left:auto;background:var(--cyan);color:#06222b;font-weight:700;padding:6px 12px;border-radius:20px}
 main{max-width:1000px;margin:0 auto;padding:20px}

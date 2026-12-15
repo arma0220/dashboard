@@ -2,7 +2,6 @@
 let tab = 'orders';
 const titles = { orders: 'Órdenes', products: 'Inventario propio', payments: 'Pagos', invoices: 'Facturas', shipments: 'Envíos', suppliers: 'Proveedores', integrations: 'Conexiones' };
 const money = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 });
-function escapeHtml(value) { return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\"', '&quot;').replaceAll("'", '&#39;'); }
 
 async function loadSummary() {
   try {
@@ -13,10 +12,10 @@ async function loadSummary() {
     document.getElementById('abiertas').textContent = d.ordenes_abiertas;
     document.getElementById('listas').textContent = d.listas_para_entregar;
     document.getElementById('stock').textContent = d.stock_bajo;
-    document.getElementById('notice').textContent = 'Conectado a PostgreSQL. Pagos, envíos y facturación requieren integrar sus servicios antes de operar.';
+    document.getElementById('notice').textContent = 'Conectado a la base de datos. Los pagos y la facturación siguen en prueba hasta configurar las claves reales.';
     document.getElementById('mode').textContent = 'En vivo';
   } catch (e) {
-    document.getElementById('panel').innerHTML = '<p>No se pudo conectar con PostgreSQL. Revisa el estado del servicio y los registros de Render.</p>';
+    document.getElementById('panel').innerHTML = '<p>Sin base de datos todavía. Sigue el README: crea la base en Render y aplica db/schema.sql + db/seed.sql.</p>';
   }
 }
 
@@ -28,9 +27,9 @@ async function loadTab() {
     const rows = await r.json();
     if (!rows.length) { el.innerHTML = '<p>Sin registros.</p>'; return; }
     const keys = Object.keys(rows[0]).filter((k) => !['created_at', 'updated_at'].includes(k));
-    el.innerHTML = '<table><thead><tr>' + keys.map((k) => `<th>${escapeHtml(k)}</th>`).join('') + '</tr></thead><tbody>' +
-      rows.map((row) => '<tr>' + keys.map((k) => `<td>${row[k] == null ? '—' : escapeHtml(row[k])}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
-  } catch (e) { el.textContent = 'Error al cargar: ' + e.message; }
+    el.innerHTML = '<table><thead><tr>' + keys.map((k) => `<th>${k}</th>`).join('') + '</tr></thead><tbody>' +
+      rows.map((row) => '<tr>' + keys.map((k) => `<td>${row[k] == null ? '—' : row[k]}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+  } catch (e) { el.innerHTML = '<p>Error al cargar: ' + e.message + '</p>'; }
 }
 
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
