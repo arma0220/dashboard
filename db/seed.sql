@@ -25,8 +25,7 @@ ON CONFLICT (sku) DO NOTHING;
 INSERT INTO supplier_products (supplier_id, supplier_sku, name, price, stock)
 SELECT id, 'SYS-SSD-1TB', 'SSD 1 TB NVMe (catálogo Syscom)', 1299, 28 FROM suppliers WHERE code = 'syscom'
 UNION ALL
-SELECT id, 'CVA-RAM-16', 'Memoria RAM 16 GB DDR4 (catálogo CVA)', 1099, 17 FROM suppliers WHERE code = 'cva'
-ON CONFLICT (supplier_id, supplier_sku) DO NOTHING;
+SELECT id, 'CVA-RAM-16', 'Memoria RAM 16 GB DDR4 (catálogo CVA)', 1099, 17 FROM suppliers WHERE code = 'cva';
 
 INSERT INTO orders (folio, type, customer_name, customer_phone, description, total, stage, payment_status) VALUES
   ('ORD-1041', 'reparacion', 'Cliente Demo 1', '2291000001', 'Laptop no enciende, revisión y cambio de cargador', 850, 'lista', 'pagado'),
@@ -36,11 +35,19 @@ ON CONFLICT (folio) DO NOTHING;
 
 INSERT INTO payments (order_id, provider, method, amount, status, paid_at)
 SELECT id, 'efectivo', 'Efectivo en tienda', 850, 'pagado', now() FROM orders WHERE folio = 'ORD-1041'
-  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.method = 'Efectivo en tienda')
 UNION ALL
-SELECT id, 'mercado_pago', 'Link de pago (prueba)', 13248, 'pagado', now() FROM orders WHERE folio = 'ORD-1042'
-  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.method = 'Link de pago (prueba)')
-  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.method = 'Link de pago (prueba)');
+SELECT id, 'mercado_pago', 'Link de pago (prueba)', 13248, 'pagado', now() FROM orders WHERE folio = 'ORD-1042';
+
+INSERT INTO shipments (order_id, carrier, tracking_number, estimated_time, status, cost, destination)
+SELECT id, 'estafeta', 'GUIA-DEMO-001', '2 a 3 días hábiles', 'en_transito', 180, 'Veracruz Puerto (demo)'
+FROM orders WHERE folio = 'ORD-1042'
+AND NOT EXISTS (SELECT 1 FROM shipments WHERE tracking_number = 'GUIA-DEMO-001');
+
+INSERT INTO invoices (folio, order_id, customer_name, total, status, source, notes, issued_at)
+SELECT 'FAC-DEMO-001', id, 'Cliente Demo 2', 13248, 'emitida', 'manual_sat',
+       'Ejemplo de registro manual de factura emitida en el SAT (demo)', now()
+FROM orders WHERE folio = 'ORD-1042'
+ON CONFLICT (folio) DO NOTHING;
 
 INSERT INTO integrations (name, provider, kind, status, mode) VALUES
   ('Mercado Pago', 'mercado_pago', 'pago', 'sin_conectar', 'prueba'),
@@ -48,6 +55,7 @@ INSERT INTO integrations (name, provider, kind, status, mode) VALUES
   ('Estafeta', 'estafeta', 'envio', 'sin_conectar', 'prueba'),
   ('DHL', 'dhl', 'envio', 'sin_conectar', 'prueba'),
   ('FedEx', 'fedex', 'envio', 'sin_conectar', 'prueba'),
+  ('Redpack', 'redpack', 'envio', 'sin_conectar', 'prueba'),
   ('Facturación SAT (PAC)', 'facturama', 'facturacion', 'sin_conectar', 'prueba'),
   ('Syscom', 'syscom', 'proveedor', 'sin_conectar', 'prueba'),
   ('Grupo CVA', 'cva', 'proveedor', 'sin_conectar', 'prueba')
