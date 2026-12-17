@@ -10,7 +10,7 @@ let suppliersCache = [];
 let editingId = null;
 
 const titles = {
-  orders: 'Órdenes', products: 'Inventario propio', payments: 'Pagos',
+  orders: 'Órdenes', reparaciones: 'Reparaciones', products: 'Inventario propio', payments: 'Pagos',
   invoices: 'Facturas', shipments: 'Envíos', suppliers: 'Proveedores',
   integrations: 'Conexiones',
 };
@@ -22,6 +22,13 @@ const fecha = (v) => {
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? esc(v) : d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
 };
+const fechaDia = (v) => {
+  if (!v) return '—';
+  const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return fecha(v);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    .toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+};
 const fechaHora = (v) => {
   if (!v) return '—';
   const d = new Date(v);
@@ -32,7 +39,8 @@ const fechaHora = (v) => {
 const VALORES = {
   type: { venta: 'Venta', reparacion: 'Reparación', cotizacion: 'Cotización' },
   stage: { nueva: 'Nueva', diagnostico: 'Diagnóstico', en_reparacion: 'En reparación', lista: 'Lista para entregar', entregada: 'Entregada', cancelada: 'Cancelada' },
-  payment_status: { pendiente: 'Pendiente', pagado: 'Pagado', parcial: 'Parcial', cancelado: 'Cancelado' },
+  payment_status: { pendiente: 'Pendiente', pagado: 'Pagado', parcial: 'Parcial', anticipo: 'Anticipo', cancelado: 'Cancelado' },
+  service_type: { mantenimiento: 'Mantenimiento', reparacion: 'Reparación', diagnostico: 'Diagnóstico', instalacion: 'Instalación', otro: 'Otro' },
   provider: { mercado_pago: 'Mercado Pago', stripe: 'Stripe', tarjeta: 'Tarjeta', transferencia: 'Transferencia', efectivo: 'Efectivo', estafeta: 'Estafeta', fedex: 'FedEx', redpack: 'Redpack', dhl: 'DHL', facturama: 'Facturama (PAC)', syscom: 'Syscom', cva: 'Grupo CVA', ingram: 'Ingram Micro', compusoluciones: 'CompuSoluciones' },
   status: { pendiente: 'Pendiente', pagado: 'Pagado', fallido: 'Fallido', reembolsado: 'Reembolsado', emitida: 'Emitida', cancelada: 'Cancelada', error: 'Error', en_transito: 'En tránsito', entregado: 'Entregado', cancelado: 'Cancelado', devuelto: 'Devuelto', sin_conectar: 'Sin conectar', conectado: 'Conectado' },
   carrier: { estafeta: 'Estafeta', fedex: 'FedEx', redpack: 'Redpack', dhl: 'DHL', otra: 'Otra' },
@@ -366,6 +374,131 @@ function ocultarFormulario() {
   if (slot) slot.innerHTML = '';
 }
 
+// --- Reparaciones: tarjetas de control de servicios -------------------------
+// Cada tarjeta: cliente, servicio, equipo, conceptos con precio por
+// renglón y total. Ej. Oneida · Mantenimiento · laptop:
+// Limpieza $150 + Cambio de batería $500 + Antivirus $100 +
+// Paquetería $100 = Total $850.00. Al guardar se crea/actualiza su
+// orden vinculada (folio visible en la tarjeta).
+const servicioEtiqueta = (r) => (r.service_type === 'otro' && r.service_other)
+  ? esc(r.service_other) : valor('service_type', r.service_type);
+const itemsDe = (r) => (Array.isArray(r.items) ? r.items : []);
+
+function tarjetaReparacion(r) {
+  const items = itemsDe(r);
+  const digitos = String(r.customer_phone || '').replace(/\D/g, '');
+  const wa = digitos.length === 10 ? '52' + digitos : digitos;
+  return `
+  <article class="rep-card">
+    <div class="rep-head">
+      <div>
+        <h3>${esc(r.customer_name)}</h3>
+        <p class="rep-sub">${servicioEtiqueta(r)}${r.equipment ? ' · ' + esc(r.equipment) : ''}</p>
+      </div>
+      <div class="rep-badges">${badge('stage', r.stage)} ${badge('payment_status', r.payment_status)}</div>
+    </div>
+    ${r.order_folio ? `<p class="rep-folio">Orden <strong>${esc(r.order_folio)}</strong></p>` : ''}
+    ${r.customer_phone ? `<p class="rep-linea">📱 <a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${esc(r.customer_phone)}</a></p>` : ''}
+    ${r.description ? `<p class="rep-linea">${esc(r.description)}</p>` : ''}
+    ${items.length ? `<ul class="rep-items">${items.map((i) => `
+      <li><span>${esc(i.concepto)}</span><strong>${money(i.precio)}</strong></li>`).join('')}
+    </ul>` : ''}
+    <div class="rep-total"><span>Total</span><strong>${money(r.total)}</strong></div>
+    <p class="rep-fechas">
+      ${r.received_at ? `Ingreso: <strong>${fechaDia(r.received_at)}</strong>` : ''}
+      ${r.received_at && r.promised_at ? ' · ' : ''}
+      ${r.promised_at ? `Entrega promesa: <strong>${fechaDia(r.promised_at)}</strong>` : ''}
+    </p>
+    ${r.notes ? `<p class="rep-linea rep-notas">Notas: ${esc(r.notes)}</p>` : ''}
+    ${esAdmin() ? `<div class="rep-acciones">
+      <button class="btn-mini" data-action="editar" data-id="${r.id}">Editar</button>
+      <button class="btn-mini btn-peligro" data-action="eliminar" data-id="${r.id}">Eliminar</button>
+    </div>` : ''}
+  </article>`;
+}
+
+function renderReparaciones() {
+  const el = document.getElementById('panel');
+  let html = '';
+  if (esAdmin()) {
+    html += '<div class="toolbar"><button class="btn-agregar" data-action="agregar">+ Nuevo servicio</button></div>';
+  }
+  html += '<div id="form-slot"></div>';
+  if (!rowsCache.length) {
+    html += `<p>Sin servicios todavía.${esAdmin()
+      ? ' Pulsa <strong>+ Nuevo servicio</strong> y captura cliente, equipo y conceptos con su precio; el total se suma solo.'
+      : ''}</p>`;
+  } else {
+    html += `<div class="rep-grid">${rowsCache.map(tarjetaReparacion).join('')}</div>`;
+  }
+  el.innerHTML = html;
+}
+
+function renglonConcepto(item) {
+  return `<div class="item-row">
+    <input class="item-concepto" type="text" placeholder="Concepto (ej. Limpieza)" value="${esc(item ? item.concepto : '')}">
+    <input class="item-precio" type="number" step="0.01" min="0" placeholder="Precio" value="${item ? esc(item.precio) : ''}">
+    <button type="button" class="btn-mini btn-peligro" data-action="item-quitar" title="Quitar renglón">✕</button>
+  </div>`;
+}
+function totalConceptosEnVivo() {
+  const slot = document.getElementById('rep-total');
+  if (!slot) return;
+  let suma = 0;
+  document.querySelectorAll('#reparacion-form .item-precio').forEach((input) => {
+    const n = Number(input.value);
+    if (Number.isFinite(n) && n > 0) suma += n;
+  });
+  slot.textContent = money(Math.round(suma * 100) / 100);
+}
+
+function mostrarFormularioReparacion(fila) {
+  if (!esAdmin()) return;
+  editingId = fila ? fila.id : null;
+  const r = fila || {};
+  const items = itemsDe(r);
+  const renglones = items.length ? items : [{}, {}, {}, {}];
+  const opciones = (mapa, actual) => Object.entries(mapa).map(([v, t]) =>
+    `<option value="${esc(v)}"${v === actual ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const hoy = new Date().toISOString().slice(0, 10);
+  const slot = document.getElementById('form-slot');
+  slot.innerHTML = `
+  <form id="reparacion-form" class="crud-form">
+    <h3>${fila ? 'Editar servicio' : 'Nuevo servicio'}</h3>
+    <div class="form-grid">
+      <label>Cliente<input name="customer_name" type="text" required placeholder="Ej. Oneida" value="${esc(r.customer_name || '')}"></label>
+      <label>Teléfono / WhatsApp<input name="customer_phone" type="tel" value="${esc(r.customer_phone || '')}"></label>
+      <label>Servicio<select name="service_type">${opciones(VALORES.service_type, r.service_type || 'mantenimiento')}</select></label>
+      <label>Si es Otro, ¿cuál?<input name="service_other" type="text" value="${esc(r.service_other || '')}"></label>
+      <label>Equipo<input name="equipment" type="text" placeholder="Ej. laptop" value="${esc(r.equipment || '')}"></label>
+      <label>Etapa<select name="stage">${opciones(VALORES.stage, r.stage || 'nueva')}</select></label>
+      <label>Estado de pago<select name="payment_status">${opciones({ pendiente: 'Pendiente', anticipo: 'Anticipo', pagado: 'Pagado' }, r.payment_status || 'pendiente')}</select></label>
+      <label>Fecha de ingreso<input name="received_at" type="date" value="${esc(r.received_at ? String(r.received_at).slice(0, 10) : hoy)}"></label>
+      <label>Fecha promesa de entrega<input name="promised_at" type="date" value="${esc(r.promised_at ? String(r.promised_at).slice(0, 10) : '')}"></label>
+    </div>
+    <label class="rep-campo-ancho">Descripción general
+      <textarea name="description" rows="2" placeholder="Ej. limpieza, cambio de batería, antivirus, paquetería">${esc(r.description || '')}</textarea>
+    </label>
+    <div class="rep-conceptos">
+      <h4>Cotización por conceptos</h4>
+      <div id="item-rows">${renglones.map(renglonConcepto).join('')}</div>
+      <button type="button" class="btn-mini" data-action="item-agregar">+ Agregar concepto</button>
+      <div class="rep-total rep-total-form"><span>Total</span><strong id="rep-total">${money(r.total || 0)}</strong></div>
+    </div>
+    <label class="rep-campo-ancho">Notas
+      <textarea name="notes" rows="2" placeholder="Ej. trae cargador, contraseña anotada en recepción…">${esc(r.notes || '')}</textarea>
+    </label>
+    <div class="form-actions">
+      <button type="submit">${fila ? 'Guardar cambios' : 'Guardar servicio'}</button>
+      <button type="button" class="btn-secundario" data-action="cancelar">Cancelar</button>
+    </div>
+  </form>`;
+  totalConceptosEnVivo();
+  slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const primero = slot.querySelector('input[name="customer_name"]');
+  if (primero) primero.focus();
+}
+
 // --- Tabla ------------------------------------------------------------------
 function accionesHtml(r) {
   if (!esAdmin()) return '';
@@ -388,6 +521,7 @@ function accionesHtml(r) {
 }
 
 function renderPanel() {
+  if (tab === 'reparaciones') { renderReparaciones(); return; }
   const el = document.getElementById('panel');
   const cfg = CAMPOS[tab];
   const columnas = COLUMNAS[tab] || [];
@@ -439,10 +573,33 @@ document.getElementById('panel').addEventListener('click', async (e) => {
   const id = Number(boton.dataset.id);
   const fila = rowsCache.find((r) => Number(r.id) === id);
   try {
-    if (accion === 'agregar') { mostrarFormulario(null); return; }
+    if (accion === 'item-agregar') {
+      document.getElementById('item-rows').insertAdjacentHTML('beforeend', renglonConcepto(null));
+      totalConceptosEnVivo(); return;
+    }
+    if (accion === 'item-quitar') {
+      const renglon = boton.closest('.item-row');
+      if (renglon) renglon.remove();
+      totalConceptosEnVivo(); return;
+    }
+    if (accion === 'agregar') {
+      if (tab === 'reparaciones') mostrarFormularioReparacion(null); else mostrarFormulario(null);
+      return;
+    }
     if (accion === 'cancelar') { ocultarFormulario(); return; }
-    if (accion === 'editar') { mostrarFormulario(fila); return; }
+    if (accion === 'editar') {
+      if (tab === 'reparaciones') mostrarFormularioReparacion(fila); else mostrarFormulario(fila);
+      return;
+    }
     if (accion === 'eliminar') {
+      if (tab === 'reparaciones') {
+        const quien = fila ? fila.customer_name : '';
+        const folio = fila && fila.order_folio ? ` y su orden ${fila.order_folio} con sus pagos y envíos` : '';
+        if (!confirm(`¿Seguro que quieres eliminar el servicio de "${quien}"${folio}? Esto no se puede deshacer.`)) return;
+        const out = await apiJson(`/api/reparaciones/${id}`, 'DELETE');
+        if (out.aviso) alert(out.aviso);
+        await refrescar(); return;
+      }
       const cfg = CAMPOS[tab];
       const nombre = fila ? (fila.folio || fila.name || fila.order_folio || '') : '';
       if (!confirm(`¿Seguro que quieres eliminar ${cfg.singular}${nombre ? ' "' + nombre + '"' : ''}? Esto no se puede deshacer.`)) return;
@@ -473,7 +630,31 @@ document.getElementById('panel').addEventListener('click', async (e) => {
   } catch (err) { alert(err.message); }
 });
 
+document.getElementById('panel').addEventListener('input', (e) => {
+  if (e.target.classList && e.target.classList.contains('item-precio')) totalConceptosEnVivo();
+});
+
 document.getElementById('panel').addEventListener('submit', async (e) => {
+  if (e.target.id === 'reparacion-form') {
+    e.preventDefault();
+    const datos = Object.fromEntries(new FormData(e.target));
+    datos.items = [...e.target.querySelectorAll('.item-row')].map((renglon) => ({
+      concepto: renglon.querySelector('.item-concepto').value.trim(),
+      precio: renglon.querySelector('.item-precio').value,
+    })).filter((i) => i.concepto || i.precio);
+    if (!datos.customer_name.trim()) { alert('Falta el nombre del cliente.'); return; }
+    if (!datos.items.length && !datos.description.trim()) {
+      alert('Agrega al menos un concepto con su precio, o escribe la descripción del servicio.');
+      return;
+    }
+    try {
+      if (editingId) await apiJson(`/api/reparaciones/${editingId}`, 'PUT', datos);
+      else await apiJson('/api/reparaciones', 'POST', datos);
+      ocultarFormulario();
+      await refrescar();
+    } catch (err) { alert(err.message); }
+    return;
+  }
   if (e.target.id !== 'crud-form') return;
   e.preventDefault();
   const datos = Object.fromEntries(new FormData(e.target));

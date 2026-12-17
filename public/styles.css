@@ -80,3 +80,36 @@ th.acciones{background:#141a45}
   .btn-agregar{width:100%}
   .form-grid{grid-template-columns:1fr}
 }
+
+/* --- Reparaciones: tarjetas de control de servicios (16 dic 2026) --- */
+.status-anticipo{background:#5b4300;color:#ffe1a0}
+.rep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.rep-card{background:#10153a;border:1px solid #333a6b;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.rep-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.rep-head h3{margin:0;font-size:21px}
+.rep-sub{margin:2px 0 0;color:var(--cyan);font-weight:700}
+.rep-badges{display:flex;gap:6px;flex-wrap:wrap}
+.rep-folio{margin:0;color:var(--muted);font-size:13px}
+.rep-linea{margin:0;font-size:14px}
+.rep-linea a{color:var(--cyan);font-weight:700;text-decoration:none}
+.rep-notas{color:var(--muted)}
+.rep-items{list-style:none;margin:4px 0;padding:10px 12px;background:var(--card);border:1px solid #333a6b;border-radius:10px;display:grid;gap:7px}
+.rep-items li{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.rep-items strong{white-space:nowrap}
+.rep-total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #333a6b;padding-top:10px;font-size:15px}
+.rep-total strong{font-size:24px;color:var(--cyan)}
+.rep-fechas{margin:0;color:var(--muted);font-size:13px}
+.rep-fechas:empty{display:none}
+.rep-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.rep-campo-ancho{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--muted);margin-top:12px}
+.rep-campo-ancho textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #444c85;background:#10153a;color:#fff;font-family:inherit;font-size:14px;resize:vertical}
+.rep-conceptos{margin-top:14px;background:var(--card);border:1px solid #333a6b;border-radius:12px;padding:14px}
+.rep-conceptos h4{margin:0 0 10px}
+.item-row{display:grid;grid-template-columns:1fr 130px auto;gap:8px;margin-bottom:8px}
+.item-row input{width:100%;min-width:0}
+.rep-total-form{margin-top:10px}
+@media(max-width:600px){
+  .rep-grid{grid-template-columns:1fr}
+  .item-row{grid-template-columns:1fr 110px auto}
+  .rep-total strong{font-size:21px}
+}
