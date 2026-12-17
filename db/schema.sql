@@ -81,6 +81,37 @@ CREATE TABLE IF NOT EXISTS orders (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Reparaciones / servicios: tarjetas de control del taller.
+-- Cliente, servicio, equipo y conceptos con precio por renglón
+-- (items en JSONB: [{"concepto":"Limpieza","precio":150}, ...]);
+-- el total es la suma de los conceptos, recalculada en el servidor.
+-- Cada tarjeta crea su orden vinculada tipo 'reparacion' (order_id)
+-- para que pagos, facturas y envíos sigan conectados por folio.
+-- Borrar la orden borra la tarjeta, y borrar la tarjeta desde el
+-- panel borra también su orden con sus pagos y envíos.
+CREATE TABLE IF NOT EXISTS reparaciones (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT,
+  service_type TEXT NOT NULL DEFAULT 'mantenimiento'
+    CHECK (service_type IN ('mantenimiento', 'reparacion', 'diagnostico', 'instalacion', 'otro')),
+  service_other TEXT,
+  equipment TEXT,
+  description TEXT,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  total NUMERIC(12,2) NOT NULL DEFAULT 0,
+  stage TEXT NOT NULL DEFAULT 'nueva'
+    CHECK (stage IN ('nueva', 'diagnostico', 'en_reparacion', 'lista', 'entregada', 'cancelada')),
+  payment_status TEXT NOT NULL DEFAULT 'pendiente'
+    CHECK (payment_status IN ('pendiente', 'anticipo', 'pagado')),
+  received_at DATE,
+  promised_at DATE,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Pagos de una orden
 CREATE TABLE IF NOT EXISTS payments (
   id SERIAL PRIMARY KEY,
@@ -160,7 +191,8 @@ CREATE TABLE IF NOT EXISTS integrations (
 -- ---------------------------------------------------------------------
 -- Migración idempotente para bases que ya existen (16 dic 2026):
 -- envíos con Redpack/otra, tiempo estimado y destino; facturas con
--- origen (manual SAT / PAC) y notas. Se puede correr las veces que sea.
+-- origen (manual SAT / PAC) y notas; y la tabla de reparaciones
+-- (CREATE TABLE IF NOT EXISTS de arriba). Se puede correr las veces que sea.
 -- El servidor también aplica esta misma migración solo al arrancar, así
 -- que en Render basta redesplegar; correr este archivo a mano es opcional.
 -- ---------------------------------------------------------------------
@@ -187,6 +219,7 @@ INSERT INTO integrations (name, provider, kind, status, mode) VALUES
 ON CONFLICT (name) DO NOTHING;
 
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reparaciones_created_at ON reparaciones (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payments_order_id ON payments (order_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_order_id ON invoices (order_id);
 CREATE INDEX IF NOT EXISTS idx_shipments_order_id ON shipments (order_id);
