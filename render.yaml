@@ -57,6 +57,32 @@ services:
       - key: COMPUSOLUCIONES_API_KEY
         sync: false
 
+      - key: MERCADO_PAGO_PUBLIC_KEY
+        sync: false
+      - key: BUSINESS_RFC
+        sync: false
+      - key: FACTURAMA_API_URL
+        sync: false
+      - key: ESTAFETA_API_USER
+        sync: false
+      - key: FEDEX_API_SECRET
+        sync: false
+      - key: FEDEX_ACCOUNT_NUMBER
+        sync: false
+      - key: DHL_API_USER
+        sync: false
+      - key: REDPACK_API_KEY
+        sync: false
+      - key: REDPACK_API_USER
+        sync: false
+      - key: SYSCOM_API_USER
+        sync: false
+      - key: CVA_API_USER
+        sync: false
+      - key: INGRAM_API_USER
+        sync: false
+      - key: COMPUSOLUCIONES_API_USER
+        sync: false
 databases:
   - name: dashboard-arma-db
     plan: free

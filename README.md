@@ -7,13 +7,15 @@ Eslogan: *Tu equipo en buenas manos*.
 Reproduce los módulos del prototipo de Muse, ya fuera de Muse:
 
 - **Resumen:** ventas pagadas, órdenes abiertas, listas para entregar y stock bajo.
-- **Órdenes:** venta, reparación y cotización, con cliente, etapa y estado de pago.
-- **Inventario propio:** productos, precio, costo, stock y stock mínimo.
-- **Proveedores:** Syscom, Grupo CVA, Ingram Micro y CompuSoluciones, con su catálogo (`supplier_products`) y botón de sincronizar.
-- **Pagos:** Mercado Pago, Stripe, tarjeta, transferencia y efectivo.
-- **Envíos:** Estafeta, DHL y FedEx, con guía y rastreo.
-- **Facturación automática:** al marcar un pago como pagado se crea la factura; queda en `pendiente` si falta el RFC o el PAC.
-- **Conexiones:** estado de cada integración (`sin_conectar` / `conectado` / `error`).
+- **Órdenes:** venta, reparación y cotización, con cliente, etapa y estado de pago visible. El admin puede **agregar, editar y eliminar**; la tabla va en español y sin columna ID.
+- **Inventario propio:** productos, precio, costo, stock y stock mínimo, con proveedor por nombre. El admin puede **agregar, editar, eliminar y ajustar stock** con botones +/−.
+- **Proveedores:** Syscom, Grupo CVA, Ingram Micro y CompuSoluciones, con su catálogo (`supplier_products`), botón de sincronizar y guía de conexión.
+- **Pagos:** Mercado Pago, Stripe, tarjeta, transferencia y efectivo, mostrando el **folio de la orden** (no el número interno). El admin puede registrar, editar, eliminar y marcar pagado.
+- **Envíos:** Estafeta, FedEx, Redpack, DHL u otra, con **agregar/editar/eliminar**, número de guía, tiempo estimado, estado, destino y orden relacionada.
+- **Facturas:** registro manual de facturas emitidas en la app/portal del SAT (folio, UUID, receptor, total, fecha) y, si contratas un PAC, facturación automática al marcar un pago como pagado.
+- **Conexiones:** estado de cada integración y **guía de qué necesitas** para conectar cada servicio.
+
+Todo en español. El usuario **invitado** solo ve: no tiene botones de escritura y el servidor rechaza sus escrituras con `403`.
 
 > **Importante:** este paquete no cobra ni factura de verdad por sí solo. Los pagos, envíos y el timbrado solo se activan cuando configures tus claves reales. Sin claves, todo queda en modo prueba con datos de ejemplo.
 
@@ -71,6 +73,36 @@ Si tu dashboard ya vive en Render y solo quieres agregarle el login:
 4. Redespliega en Render y prueba en una ventana de incógnito: debe pedir usuario y contraseña, una contraseña incorrecta debe fallar, la correcta debe entrar y **Cerrar sesión** debe volver al login.
 
 > El repo de la página principal (`arma` / `arma0220.github.io`) no se toca para esto. El login va en el repo **`dashboard`**, que es el que Render despliega.
+
+## Actualización 16 dic 2026 (tablas en español y CRUD completo)
+
+Qué cambió: encabezados y valores en español sin columna ID; Órdenes con
+editar/eliminar y estado de pago visible; Inventario con editar/eliminar y
+ajuste de stock +/−; Pagos con folio de orden y editar/eliminar; Envíos con
+agregar/editar/eliminar (Estafeta, FedEx, Redpack, DHL, otra; guía y tiempo
+estimado); Facturas con registro manual SAT; guías de conexión dentro de
+Proveedores y Conexiones. El invitado sigue en solo lectura.
+
+Para subirla a un dashboard que ya está en Render:
+
+1. **Respalda** tu repo `dashboard` (el código desplegado pudo cambiar fuera
+   de este paquete; subir archivos completos puede revertir cambios externos).
+2. En GitHub, repo **`dashboard`** (no `arma` ni `arma0220.github.io`), sube/reemplaza:
+   `server.js`, `public/index.html`, `public/app.js`, `public/styles.css`,
+   `db/schema.sql`, `db/seed.sql`, `README.md`, `DEPLOY.md`, `.env.example`,
+   `render.yaml`. (`public/login.html` y `public/arma-logo.jpg` no cambiaron,
+   pero subirlos igual no hace daño.) Sin `.env` ni claves reales. Haz commit.
+3. **SQL: no tienes que correr nada a mano.** Al arrancar, el servidor aplica
+   solo la migración idempotente (columnas nuevas de envíos/facturas y
+   Redpack). Si quieres aplicarla tú, es el mismo `db/schema.sql` de siempre
+   (`npm run db:setup` en la Shell de Render, o `psql "$DATABASE_URL" -f db/schema.sql`);
+   se puede correr las veces que sea sin borrar datos. **No** vuelvas a correr
+   `db/seed.sql` si ya tienes datos reales.
+4. En Render, redespliega (**Manual Deploy > Deploy latest commit** si no lo
+   hace solo) y espera **Live**.
+5. Prueba en incógnito como admin (editar una orden, ajustar stock, agregar
+   un envío y registrar una factura) y como invitado (sin botones de
+   escritura; solo ver).
 
 ## Qué hay en esta carpeta
 
@@ -163,22 +195,41 @@ Ninguna clave va en el código. Se configuran en Render > `dashboard-arma` > **E
 
 > Las comisiones las cobra la pasarela por cada cobro (Mercado Pago y Stripe publican su comisión vigente en su sitio). Este paquete no las inventa ni las incluye en el precio.
 
-## Conectar paqueterías (Estafeta / DHL / FedEx)
+## Conectar paqueterías (Estafeta / FedEx / DHL / Redpack)
 
-Cada paquetería entrega sus credenciales en su propio portal de desarrollador / cuenta de negocio. El flujo es el mismo para las tres:
+Sin API ya puedes **registrar envíos a mano** en la pestaña Envíos (paquetería,
+guía, tiempo estimado, estado, destino). La API sirve para cotizar y generar
+la guía automáticamente. Cada paquetería entrega sus credenciales en su propio
+portal de desarrollador / cuenta de negocio. El flujo es el mismo para las cuatro:
 
-1. Crea tu cuenta de negocio en la paquetería y pide acceso a su API.
-2. Copia la API key / usuario / secreto que te den.
-3. En Render agrega las variables de esa paquetería (ver `.env.example`): `ESTAFETA_API_KEY`, `DHL_API_KEY` o `FEDEX_API_KEY` (más usuario, secreto y número de cuenta en FedEx).
-4. Con la clave puesta, el módulo de Envíos ya puede cotizar y generar la guía; sin clave, el envío queda en `pendiente` y no se genera guía.
+1. Crea tu cuenta de negocio/convenio en la paquetería y pide acceso a su API.
+2. Copia la API key / usuario / secreto / número de cuenta que te den.
+3. En Render agrega las variables de esa paquetería (ver `.env.example`):
+   `ESTAFETA_API_KEY`, `DHL_API_KEY`, `REDPACK_API_KEY` o `FEDEX_API_KEY`
+   (más `FEDEX_API_SECRET` y `FEDEX_ACCOUNT_NUMBER` en FedEx, y el usuario si te lo piden).
+4. Con la clave puesta se puede conectar la cotización/guía automática; sin
+   clave, el envío se registra a mano y no se genera guía sola.
 
 Las guías las cobra la paquetería según peso, destino y servicio; no van incluidas en este paquete.
 
-## Conectar facturación automática SAT (PAC)
+## Facturas: app del SAT vs. facturación automática (PAC)
 
-El ejemplo usa Facturama como PAC, pero puedes usar otro PAC cambiando estas variables por las suyas.
+**La app / portal gratuito del SAT no tiene API**, así que este dashboard no
+se puede conectar a ella para emitir solo. Hay dos caminos reales:
 
-1. Contrata tu cuenta en el PAC y tu RFC debe estar activo para facturar.
+- **Hoy, con tu app del SAT:** emite como ya lo haces y registra la factura
+  en la pestaña **Facturas** con *Registrar factura* (folio, UUID/folio
+  fiscal, RFC y nombre del receptor, total, fecha, orden relacionada,
+  estado). Es tu control en un solo lugar; borrar un registro aquí no
+  cancela nada en el SAT.
+- **Automática de verdad:** vía un **PAC con API** (Facturama, SW sapien,
+  Finkok, etc.). El ejemplo usa Facturama; con otro PAC se usan sus variables.
+
+Para la automática:
+
+1. Contrata tu cuenta en el PAC; tu RFC debe estar activo para facturar y
+   debes cargar tu **CSD** (certificado y llave, con su contraseña) en el PAC,
+   además de comprar folios/timbres y definir serie/folios.
 2. En el PAC, consigue tu usuario y contraseña de API.
 3. En Render agrega:
    - `BUSINESS_RFC` = tu RFC
@@ -193,10 +244,30 @@ Los folios / timbres los cobra el PAC; no van incluidos.
 
 Cada proveedor (Syscom, Grupo CVA, Ingram Micro, CompuSoluciones) tiene su propio portal y credenciales. El flujo es el mismo:
 
-1. Pide a tu proveedor acceso a su API / catálogo (usuario y API key).
-2. En Render agrega la variable de ese proveedor, por ejemplo `SYSCOM_API_KEY` y `SYSCOM_API_USER` (ver `.env.example` para cada uno).
+1. Ten tu **cuenta de distribuidor vigente** con ese proveedor y pide acceso
+   a su API / catálogo (usuario y API key/token; a veces también URL base).
+2. En Render agrega las variables de ese proveedor, por ejemplo `SYSCOM_API_KEY`
+   y `SYSCOM_API_USER` (ver `.env.example` para cada uno). Nunca en GitHub.
 3. En el panel, pestaña **Proveedores**, pulsa **Sincronizar** en ese proveedor. Sin clave, el botón responde `Sin conectar` y no inventa stock.
 4. Con la clave puesta, el catálogo del proveedor se guarda en `supplier_products` (precio y stock del proveedor, no es tu stock propio).
+
+## Guía rápida de conexiones (resumen)
+
+La misma guía vive dentro del dashboard, en la pestaña **Conexiones**.
+Todas las llaves van en **Render > `dashboard-arma` > Environment**, nunca en
+GitHub, y se prueba primero en modo prueba.
+
+| Servicio | Qué necesitas tener | Llaves que te dan | Variables en Render |
+|---|---|---|---|
+| Mercado Pago | Cuenta verificada | Access Token + Public Key (prueba primero) | `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_PUBLIC_KEY` |
+| Stripe | Cuenta activada (RFC, banco) | Secret + Publishable key (`sk_test_/pk_test_`) | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` |
+| Estafeta / FedEx / DHL / Redpack | Cuenta de negocio/convenio | API key (+ usuario/secreto/cuenta según la paquetería) | `ESTAFETA_API_KEY`, `FEDEX_API_KEY`+`FEDEX_API_SECRET`+`FEDEX_ACCOUNT_NUMBER`, `DHL_API_KEY`, `REDPACK_API_KEY` |
+| Facturación (PAC) | RFC activo, CSD en el PAC, folios | Usuario/contraseña de API del PAC | `BUSINESS_RFC`, `FACTURAMA_USER`, `FACTURAMA_PASSWORD`, `FACTURAMA_API_URL` |
+| Syscom / CVA / Ingram / CompuSoluciones | Cuenta de distribuidor + acceso API | Usuario + API key/token | `SYSCOM_API_KEY`, `CVA_API_KEY`, `INGRAM_API_KEY`, `COMPUSOLUCIONES_API_KEY` (+ su `_API_USER`) |
+
+Qué **no** compartir: tu contraseña admin (para ver, el usuario invitado),
+llaves de producción, tu `.env`, tu CSD y su contraseña, ni datos de clientes
+con gente que no sea de confianza.
 
 ## Probar en local (opcional)
 
