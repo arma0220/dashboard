@@ -270,6 +270,70 @@ async function query(sql, params = []) {
   return pool.query(sql, params);
 }
 
+// Migración idempotente al arrancar (16 dic 2026): envíos con
+// Redpack/otra, tiempo estimado y destino; facturas con origen
+// (manual SAT / PAC) y notas. Es la misma de db/schema.sql; correrla
+// aquí hace que en Render baste redesplegar, sin SQL a mano. Si la base
+// aún no tiene las tablas, avisa y sigue: hay que aplicar db/schema.sql.
+async function ensureSchema() {
+  if (demoMode()) return;
+  const statements = [
+    `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS estimated_time TEXT`,
+    `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS destination TEXT`,
+    `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS recipient_name TEXT`,
+    `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS recipient_phone TEXT`,
+    `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS notes TEXT`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual_sat'`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS notes TEXT`,
+    `ALTER TABLE shipments DROP CONSTRAINT IF EXISTS shipments_carrier_check`,
+    `ALTER TABLE shipments ADD CONSTRAINT shipments_carrier_check CHECK (carrier IN ('estafeta','fedex','redpack','dhl','otra'))`,
+    `ALTER TABLE shipments DROP CONSTRAINT IF EXISTS shipments_status_check`,
+    `ALTER TABLE shipments ADD CONSTRAINT shipments_status_check CHECK (status IN ('pendiente','en_transito','entregado','cancelado','devuelto'))`,
+    `ALTER TABLE invoices DROP CONSTRAINT IF EXISTS invoices_source_check`,
+    `ALTER TABLE invoices ADD CONSTRAINT invoices_source_check CHECK (source IN ('manual_sat','pac','manual'))`,
+    `INSERT INTO integrations (name, provider, kind, status, mode) VALUES ('Redpack','redpack','envio','sin_conectar','prueba') ON CONFLICT (name) DO NOTHING`,
+  ];
+  try {
+    for (const sql of statements) await pool.query(sql);
+    console.log('Esquema al día (migración de envíos/facturas aplicada).');
+  } catch (e) {
+    console.error('No se pudo aplicar la migración automática:', e.message);
+    console.error('Si es una base nueva, aplica db/schema.sql una vez (ver README).');
+  }
+}
+
+// --- Validación básica (errores en español) ------------------------------
+const texto = (v) => {
+  const s = String(v ?? '').trim();
+  return s === '' ? null : s;
+};
+const numero = (v, campo) => {
+  const n = Number(v ?? 0);
+  if (!Number.isFinite(n) || n < 0) throw Object.assign(new Error(`${campo} debe ser un número mayor o igual a 0.`), { status: 400 });
+  return n;
+};
+const entero = (v, campo) => {
+  const n = Number(v ?? 0);
+  if (!Number.isInteger(n) || n < 0) throw Object.assign(new Error(`${campo} debe ser un número entero mayor o igual a 0.`), { status: 400 });
+  return n;
+};
+const opcion = (v, permitidas, campo, porDefecto) => {
+  const s = texto(v) || porDefecto;
+  if (!permitidas.includes(s)) throw Object.assign(new Error(`${campo} no es válido. Opciones: ${permitidas.join(', ')}.`), { status: 400 });
+  return s;
+};
+const idValido = (v) => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n <= 0) throw Object.assign(new Error('El registro indicado no es válido.'), { status: 400 });
+  return n;
+};
+const idOpcional = (v) => (v === '' || v == null ? null : idValido(v));
+function responderError(res, e) {
+  if (e && e.code === '23505') return res.status(409).json({ error: 'Ya existe un registro con ese folio o SKU. Usa otro.' });
+  if (e && e.code === '23503') return res.status(400).json({ error: 'La orden o el proveedor relacionado ya no existe. Actualiza la lista e inténtalo otra vez.' });
+  return res.status((e && e.status) || 500).json({ error: (e && e.message) || 'Error inesperado.' });
+}
+
 // Resumen de ventas
 app.get('/api/summary', async (req, res) => {
   try {
@@ -284,24 +348,293 @@ app.get('/api/summary', async (req, res) => {
   } catch (e) { res.status(503).json({ error: e.message }); }
 });
 
-// Listas genéricas (solo lectura / alta simple)
+// --- Órdenes -------------------------------------------------------------
+const ORDEN_TIPOS = ['venta', 'reparacion', 'cotizacion'];
+const ORDEN_ETAPAS = ['nueva', 'diagnostico', 'en_reparacion', 'lista', 'entregada', 'cancelada'];
+const ORDEN_PAGOS = ['pendiente', 'pagado', 'parcial', 'cancelado'];
+function datosOrden(body) {
+  const customer_name = texto(body.customer_name);
+  if (!customer_name) throw Object.assign(new Error('Falta el nombre del cliente.'), { status: 400 });
+  return [
+    opcion(body.type, ORDEN_TIPOS, 'El tipo de orden', 'venta'),
+    customer_name,
+    texto(body.customer_phone),
+    texto(body.customer_email),
+    texto(body.customer_rfc) ? texto(body.customer_rfc).toUpperCase() : null,
+    texto(body.description),
+    numero(body.total, 'El total'),
+    opcion(body.stage, ORDEN_ETAPAS, 'La etapa', 'nueva'),
+    opcion(body.payment_status, ORDEN_PAGOS, 'El estado de pago', 'pendiente'),
+  ];
+}
+app.get('/api/orders', async (req, res) => {
+  try {
+    const r = await query(`SELECT * FROM orders ORDER BY id DESC LIMIT 200`);
+    res.json(r.rows);
+  } catch (e) { responderError(res, e); }
+});
+app.post('/api/orders', async (req, res) => {
+  try {
+    const r = await query(
+      `INSERT INTO orders (type, customer_name, customer_phone, customer_email, customer_rfc, description, total, stage, payment_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, datosOrden(req.body));
+    res.status(201).json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.put('/api/orders/:id', async (req, res) => {
+  try {
+    const r = await query(
+      `UPDATE orders SET type=$1, customer_name=$2, customer_phone=$3, customer_email=$4,
+         customer_rfc=$5, description=$6, total=$7, stage=$8, payment_status=$9, updated_at=now()
+       WHERE id=$10 RETURNING *`, [...datosOrden(req.body), idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Orden no encontrada.' });
+    res.json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.delete('/api/orders/:id', async (req, res) => {
+  try {
+    const r = await query(`DELETE FROM orders WHERE id=$1 RETURNING folio`, [idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Orden no encontrada.' });
+    res.json({ ok: true, aviso: `Orden ${r.rows[0].folio} eliminada, junto con sus pagos y envíos.` });
+  } catch (e) { responderError(res, e); }
+});
+
+// --- Inventario propio -----------------------------------------------------
+function datosProducto(body) {
+  const name = texto(body.name);
+  if (!name) throw Object.assign(new Error('Falta el nombre del producto.'), { status: 400 });
+  return [
+    texto(body.sku), name, texto(body.category), texto(body.brand),
+    numero(body.price, 'El precio'), numero(body.cost, 'El costo'),
+    entero(body.stock, 'El stock'), entero(body.min_stock, 'El stock mínimo'),
+    idOpcional(body.supplier_id),
+  ];
+}
+app.get('/api/products', async (req, res) => {
+  try {
+    const r = await query(
+      `SELECT p.*, s.name AS supplier_name FROM products p
+       LEFT JOIN suppliers s ON s.id = p.supplier_id
+       ORDER BY p.id DESC LIMIT 200`);
+    res.json(r.rows);
+  } catch (e) { responderError(res, e); }
+});
+app.post('/api/products', async (req, res) => {
+  try {
+    const r = await query(
+      `INSERT INTO products (sku, name, category, brand, price, cost, stock, min_stock, supplier_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, datosProducto(req.body));
+    res.status(201).json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.put('/api/products/:id', async (req, res) => {
+  try {
+    const r = await query(
+      `UPDATE products SET sku=$1, name=$2, category=$3, brand=$4, price=$5, cost=$6,
+         stock=$7, min_stock=$8, supplier_id=$9, updated_at=now()
+       WHERE id=$10 RETURNING *`, [...datosProducto(req.body), idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Producto no encontrado.' });
+    res.json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+// Ajuste rápido de stock: delta positivo agrega, negativo quita.
+app.post('/api/products/:id/stock', async (req, res) => {
+  try {
+    const delta = Number(req.body.delta);
+    if (!Number.isInteger(delta) || delta === 0) {
+      return res.status(400).json({ error: 'Indica cuántas piezas agregar (positivo) o quitar (negativo).' });
+    }
+    const r = await query(
+      `UPDATE products SET stock = stock + $1, updated_at=now()
+       WHERE id=$2 AND stock + $1 >= 0 RETURNING *`, [delta, idValido(req.params.id)]);
+    if (!r.rows.length) {
+      const existe = await query(`SELECT stock FROM products WHERE id=$1`, [idValido(req.params.id)]);
+      if (!existe.rows.length) return res.status(404).json({ error: 'Producto no encontrado.' });
+      return res.status(400).json({ error: `No alcanza el stock: hay ${existe.rows[0].stock} y quieres quitar ${Math.abs(delta)}.` });
+    }
+    res.json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.delete('/api/products/:id', async (req, res) => {
+  try {
+    const r = await query(`DELETE FROM products WHERE id=$1 RETURNING name`, [idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Producto no encontrado.' });
+    res.json({ ok: true, aviso: `Producto "${r.rows[0].name}" eliminado del inventario.` });
+  } catch (e) { responderError(res, e); }
+});
+
+// --- Pagos (con folio de la orden, no el número interno) -------------------
+const PAGO_PROVEEDORES = ['mercado_pago', 'stripe', 'tarjeta', 'transferencia', 'efectivo'];
+const PAGO_ESTADOS = ['pendiente', 'pagado', 'fallido', 'reembolsado'];
+function datosPago(body) {
+  return [
+    idValido(body.order_id),
+    opcion(body.provider, PAGO_PROVEEDORES, 'El proveedor de pago', 'efectivo'),
+    texto(body.method),
+    numero(body.amount, 'El monto'),
+    opcion(body.status, PAGO_ESTADOS, 'El estado del pago', 'pendiente'),
+    texto(body.external_reference),
+    texto(body.paid_at),
+  ];
+}
+app.get('/api/payments', async (req, res) => {
+  try {
+    const r = await query(
+      `SELECT p.*, o.folio AS order_folio, o.customer_name
+       FROM payments p JOIN orders o ON o.id = p.order_id
+       ORDER BY p.id DESC LIMIT 200`);
+    res.json(r.rows);
+  } catch (e) { responderError(res, e); }
+});
+app.post('/api/payments', async (req, res) => {
+  try {
+    const datos = datosPago(req.body);
+    if (datos[4] === 'pagado' && !datos[6]) datos[6] = new Date().toISOString();
+    const r = await query(
+      `INSERT INTO payments (order_id, provider, method, amount, status, external_reference, paid_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, datos);
+    res.status(201).json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.put('/api/payments/:id', async (req, res) => {
+  try {
+    const datos = datosPago(req.body);
+    if (datos[4] === 'pagado' && !datos[6]) datos[6] = new Date().toISOString();
+    if (datos[4] !== 'pagado') datos[6] = datos[6] || null;
+    const r = await query(
+      `UPDATE payments SET order_id=$1, provider=$2, method=$3, amount=$4, status=$5,
+         external_reference=$6, paid_at=$7
+       WHERE id=$8 RETURNING *`, [...datos, idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Pago no encontrado.' });
+    res.json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.delete('/api/payments/:id', async (req, res) => {
+  try {
+    const r = await query(`DELETE FROM payments WHERE id=$1 RETURNING id`, [idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Pago no encontrado.' });
+    res.json({ ok: true, aviso: 'Pago eliminado.' });
+  } catch (e) { responderError(res, e); }
+});
+
+// --- Facturas: registro manual (SAT) o automática vía PAC ------------------
+// La app/portal gratuito del SAT no tiene API: no se puede conectar este
+// dashboard para que emita solo desde ahí. Aquí se registra la factura ya
+// emitida en el SAT (folio, UUID, receptor, total, fecha) para control.
+// La emisión automática real requiere un PAC con API (ver README).
+const FACTURA_ESTADOS = ['pendiente', 'emitida', 'cancelada', 'error'];
+const FACTURA_ORIGENES = ['manual_sat', 'pac', 'manual'];
+function datosFactura(body) {
+  const folio = texto(body.folio);
+  const customer_name = texto(body.customer_name);
+  if (!folio) throw Object.assign(new Error('Falta el folio de la factura (el que te dio el SAT o el PAC).'), { status: 400 });
+  if (!customer_name) throw Object.assign(new Error('Falta el nombre del receptor.'), { status: 400 });
+  return [
+    folio,
+    idOpcional(body.order_id),
+    customer_name,
+    texto(body.customer_rfc) ? texto(body.customer_rfc).toUpperCase() : null,
+    numero(body.total, 'El total'),
+    opcion(body.status, FACTURA_ESTADOS, 'El estado de la factura', 'emitida'),
+    texto(body.uuid) ? texto(body.uuid).toUpperCase() : null,
+    opcion(body.source, FACTURA_ORIGENES, 'El origen de la factura', 'manual_sat'),
+    texto(body.notes),
+    texto(body.issued_at),
+  ];
+}
+app.get('/api/invoices', async (req, res) => {
+  try {
+    const r = await query(
+      `SELECT i.*, o.folio AS order_folio FROM invoices i
+       LEFT JOIN orders o ON o.id = i.order_id
+       ORDER BY i.id DESC LIMIT 200`);
+    res.json(r.rows);
+  } catch (e) { responderError(res, e); }
+});
+app.post('/api/invoices', async (req, res) => {
+  try {
+    const r = await query(
+      `INSERT INTO invoices (folio, order_id, customer_name, customer_rfc, total, status, uuid, source, notes, issued_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, datosFactura(req.body));
+    res.status(201).json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.put('/api/invoices/:id', async (req, res) => {
+  try {
+    const r = await query(
+      `UPDATE invoices SET folio=$1, order_id=$2, customer_name=$3, customer_rfc=$4, total=$5,
+         status=$6, uuid=$7, source=$8, notes=$9, issued_at=$10
+       WHERE id=$11 RETURNING *`, [...datosFactura(req.body), idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Factura no encontrada.' });
+    res.json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.delete('/api/invoices/:id', async (req, res) => {
+  try {
+    const r = await query(`DELETE FROM invoices WHERE id=$1 RETURNING folio`, [idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Factura no encontrada.' });
+    res.json({ ok: true, aviso: `Registro de factura ${r.rows[0].folio} eliminado del dashboard (esto no cancela nada en el SAT).` });
+  } catch (e) { responderError(res, e); }
+});
+
+// --- Envíos ----------------------------------------------------------------
+const ENVIO_PAQUETERIAS = ['estafeta', 'fedex', 'redpack', 'dhl', 'otra'];
+const ENVIO_ESTADOS = ['pendiente', 'en_transito', 'entregado', 'cancelado', 'devuelto'];
+function datosEnvio(body) {
+  return [
+    idValido(body.order_id),
+    opcion(body.carrier, ENVIO_PAQUETERIAS, 'La paquetería', 'estafeta'),
+    texto(body.tracking_number),
+    texto(body.estimated_time),
+    opcion(body.status, ENVIO_ESTADOS, 'El estado del envío', 'pendiente'),
+    numero(body.cost, 'El costo del envío'),
+    texto(body.destination),
+    texto(body.recipient_name),
+    texto(body.recipient_phone),
+    texto(body.notes),
+  ];
+}
+app.get('/api/shipments', async (req, res) => {
+  try {
+    const r = await query(
+      `SELECT s.*, o.folio AS order_folio, o.customer_name
+       FROM shipments s JOIN orders o ON o.id = s.order_id
+       ORDER BY s.id DESC LIMIT 200`);
+    res.json(r.rows);
+  } catch (e) { responderError(res, e); }
+});
+app.post('/api/shipments', async (req, res) => {
+  try {
+    const r = await query(
+      `INSERT INTO shipments (order_id, carrier, tracking_number, estimated_time, status, cost, destination, recipient_name, recipient_phone, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, datosEnvio(req.body));
+    res.status(201).json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.put('/api/shipments/:id', async (req, res) => {
+  try {
+    const r = await query(
+      `UPDATE shipments SET order_id=$1, carrier=$2, tracking_number=$3, estimated_time=$4, status=$5,
+         cost=$6, destination=$7, recipient_name=$8, recipient_phone=$9, notes=$10, updated_at=now()
+       WHERE id=$11 RETURNING *`, [...datosEnvio(req.body), idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Envío no encontrado.' });
+    res.json(r.rows[0]);
+  } catch (e) { responderError(res, e); }
+});
+app.delete('/api/shipments/:id', async (req, res) => {
+  try {
+    const r = await query(`DELETE FROM shipments WHERE id=$1 RETURNING id`, [idValido(req.params.id)]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Envío no encontrado.' });
+    res.json({ ok: true, aviso: 'Envío eliminado.' });
+  } catch (e) { responderError(res, e); }
+});
+
+// Listas restantes de solo lectura (proveedores, conexiones, etc.)
 app.get('/api/:resource', async (req, res) => {
   try {
     const r = await query(`SELECT * FROM ${table(req.params.resource)} ORDER BY id DESC LIMIT 100`);
     res.json(r.rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-app.post('/api/orders', async (req, res) => {
-  const { type = 'venta', customer_name, customer_phone, customer_email, customer_rfc, description, total = 0 } = req.body;
-  if (!customer_name) return res.status(400).json({ error: 'Falta el nombre del cliente.' });
-  try {
-    const r = await query(
-      `INSERT INTO orders (type, customer_name, customer_phone, customer_email, customer_rfc, description, total)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [type, customer_name, customer_phone, customer_email, customer_rfc, description, total]);
-    res.status(201).json(r.rows[0]);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { responderError(res, e); }
 });
 
 // Marcar un pago como pagado. En modo prueba NO genera un cargo real.
@@ -315,11 +648,17 @@ app.post('/api/payments/:id/marcar-pagado', async (req, res) => {
     const order = await query(`SELECT * FROM orders WHERE id=$1`, [p.order_id]);
     const o = order.rows[0];
     const puedeFacturar = Boolean(process.env.BUSINESS_RFC && process.env.FACTURAMA_USER);
-    const folio = `FAC-${String(p.id).padStart(4, '0')}`;
-    const fac = await query(
-      `INSERT INTO invoices (folio, order_id, payment_id, customer_name, customer_rfc, total, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [folio, p.order_id, p.id, o.customer_name, o.customer_rfc || null, p.amount, puedeFacturar ? 'emitida' : 'pendiente']);
+    // No duplicar: si este pago ya generó factura, se devuelve esa.
+    let fac = await query(`SELECT * FROM invoices WHERE payment_id=$1 ORDER BY id DESC LIMIT 1`, [p.id]);
+    if (!fac.rows.length) {
+      const folio = `FAC-${String(p.id).padStart(4, '0')}`;
+      fac = await query(
+        `INSERT INTO invoices (folio, order_id, payment_id, customer_name, customer_rfc, total, status, source, issued_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        [folio, p.order_id, p.id, o.customer_name, o.customer_rfc || null, p.amount,
+         puedeFacturar ? 'emitida' : 'pendiente', puedeFacturar ? 'pac' : 'manual_sat',
+         puedeFacturar ? new Date().toISOString() : null]);
+    }
     res.json({
       pago: p,
       factura: fac.rows[0],
@@ -346,7 +685,9 @@ app.post('/api/suppliers/:id/sync', async (req, res) => {
 });
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
-app.listen(PORT, () => {
-  warnAuthConfig();
-  console.log(`Dashboard ARMA en puerto ${PORT} — modo ${demoMode() ? 'demo (sin base de datos)' : 'con base de datos'}`);
+ensureSchema().finally(() => {
+  app.listen(PORT, () => {
+    warnAuthConfig();
+    console.log(`Dashboard ARMA en puerto ${PORT} — modo ${demoMode() ? 'demo (sin base de datos)' : 'con base de datos'}`);
+  });
 });
