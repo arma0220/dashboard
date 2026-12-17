@@ -34,3 +34,49 @@ button[type=submit]{background:var(--cyan);border:0;color:#06222b;font-weight:70
 .role-badge{background:transparent;color:#fff;border:1px solid #5b67b8;font-weight:700;padding:6px 12px;border-radius:20px;font-size:13px}
 .role-badge.guest{border-color:#ffb84d;color:#ffd9a0}
 .readonly-notice{background:#3a2c10;color:#ffd9a0;border:1px solid #ffb84d;border-radius:10px;padding:12px}
+
+/* --- Tablas en español con acciones (16 dic 2026) --- */
+main{max-width:1280px}
+.panel{overflow:visible}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #333a6b;border-radius:10px}
+.table-wrap table{min-width:760px}
+th{white-space:nowrap;background:#141a45;position:sticky;top:0}
+td{vertical-align:top}
+td.acciones,th.acciones{position:sticky;right:0;background:#1a2050;white-space:nowrap;box-shadow:-6px 0 8px rgba(0,0,0,.25)}
+th.acciones{background:#141a45}
+.toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}
+.btn-agregar{background:var(--cyan);border:0;color:#06222b;font-weight:800;padding:10px 18px;border-radius:10px;cursor:pointer}
+.btn-mini{background:transparent;color:#fff;border:1px solid var(--cyan);font-weight:700;padding:5px 10px;border-radius:14px;cursor:pointer;font-size:13px;margin:2px 0}
+.btn-mini:hover{background:rgba(25,194,230,.15)}
+.btn-peligro{border-color:#ff8a8a;color:#ffb3b3}
+.btn-peligro:hover{background:rgba(255,90,90,.15)}
+.btn-secundario{background:transparent;color:#fff;border:1px solid #5b67b8;font-weight:700;padding:10px 18px;border-radius:10px;cursor:pointer}
+.stock-bajo{color:#ffb84d}
+.status{display:inline-block;padding:3px 10px;border-radius:14px;font-size:12px;font-weight:700;background:#2a3170;color:#dbe2ff;white-space:nowrap}
+.status-pagado,.status-emitida,.status-entregado,.status-entregada,.status-conectado,.status-lista{background:#14532d;color:#bbf7d0}
+.status-pendiente,.status-nueva,.status-diagnostico,.status-en_reparacion,.status-en_transito,.status-parcial{background:#5b4300;color:#ffe1a0}
+.status-cancelado,.status-cancelada,.status-fallido,.status-error,.status-devuelto,.status-reembolsado{background:#5f1d1d;color:#fecaca}
+.status-sin_conectar{background:#333a6b;color:#aab3d6}
+/* Formulario de alta/edición */
+.crud-form{display:block;background:#10153a;border:1px solid #333a6b;border-radius:12px;padding:16px;margin-bottom:14px}
+.crud-form h3{margin:0 0 12px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.form-grid label{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--muted)}
+.form-grid input,.form-grid select{width:100%;min-width:0}
+.form-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+/* Guías (facturas, proveedores, conexiones) */
+.guide{margin-top:18px;background:#10153a;border:1px solid #333a6b;border-radius:12px;padding:16px;line-height:1.55}
+.guide h3{margin-top:0}
+.guide code{background:#1a2050;border:1px solid #333a6b;border-radius:6px;padding:1px 6px;font-size:13px;word-break:break-all}
+.guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.guide-card{background:var(--card);border:1px solid #333a6b;border-radius:10px;padding:14px}
+.guide-card h4{margin:0 0 8px;color:var(--cyan)}
+.guide-card p,.guide-card li{font-size:14px}
+@media(max-width:600px){
+  main{padding:12px}
+  .table-wrap table{min-width:680px}
+  th,td{padding:7px 6px;font-size:13px}
+  .toolbar{justify-content:stretch}
+  .btn-agregar{width:100%}
+  .form-grid{grid-template-columns:1fr}
+}
