@@ -104,12 +104,50 @@ Para subirla a un dashboard que ya está en Render:
    un envío y registrar una factura) y como invitado (sin botones de
    escritura; solo ver).
 
+## Actualización 16 dic 2026 (Reparaciones: tarjetas de control)
+
+Nueva pestaña **Reparaciones** con botón **+ Nuevo servicio**. Cada servicio
+es una tarjeta: cliente, servicio (Mantenimiento, Reparación, Diagnóstico,
+Instalación u Otro), equipo, descripción, **conceptos con precio por
+renglón** y **total que se suma solo**. Ejemplo: Oneida · Mantenimiento ·
+laptop — Limpieza $150 + Cambio de batería $500 + Antivirus $100 +
+Paquetería $100 = **$850.00**. La tarjeta muestra etapa, estado de pago
+(Pendiente, Anticipo, Pagado), teléfono/WhatsApp, fecha de ingreso y fecha
+promesa de entrega, notas y el folio de su orden.
+
+Al guardar un servicio se crea también su **orden vinculada** tipo
+Reparación (mismo cliente, descripción resumida y total), así pagos,
+facturas y envíos siguen conectados por folio. Editar la tarjeta actualiza
+esa misma orden sin duplicarla; eliminar la tarjeta borra también su orden
+con sus pagos y envíos (la confirmación lo avisa). El invitado solo ve las
+tarjetas, sin botones de escritura. El total siempre se recalcula en el
+servidor desde los conceptos.
+
+Para subirla a un dashboard que ya está en Render:
+
+1. **Respalda** tu repo `dashboard`.
+2. En GitHub, repo **`dashboard`** (no `arma` ni `arma0220.github.io`),
+   sube/reemplaza: `server.js` y `db/schema.sql` en la raíz/carpetas que ya
+   tienen, y **`public/index.html`, `public/app.js` y `public/styles.css`
+   dentro de la carpeta `public/`** (no en la raíz del repo), más
+   `README.md` y `DEPLOY.md`. Sin `.env` ni claves reales. Haz commit.
+3. **SQL: no tienes que correr nada a mano.** Al arrancar, el servidor crea
+   solo la tabla `reparaciones` si no existe (migración idempotente; no
+   borra datos). Correr `db/schema.sql` otra vez también es seguro.
+   **No** vuelvas a correr `db/seed.sql` si ya tienes datos reales.
+4. En Render, **Manual Deploy > Deploy latest commit** (si no despliega
+   solo) y espera **Live**. Si la pantalla se ve como antes, recarga sin
+   caché con **Ctrl + Shift + R**.
+5. Prueba como admin: + Nuevo servicio con un cliente de prueba, conceptos
+   que sumen el total, guardar, ver la tarjeta y su orden en Órdenes,
+   editar y eliminar. Como invitado: solo ver las tarjetas.
+
 ## Qué hay en esta carpeta
 
 | Archivo | Para qué sirve |
 |---|---|
 | `render.yaml` | Crea en Render el servicio web + la base de datos Postgres. |
-| `db/schema.sql` | Tablas: `settings`, `suppliers`, `products`, `supplier_products`, `orders`, `payments`, `invoices`, `shipments`, `integrations`. |
+| `db/schema.sql` | Tablas: `settings`, `suppliers`, `products`, `supplier_products`, `orders`, `reparaciones`, `payments`, `invoices`, `shipments`, `integrations`. |
 | `db/seed.sql` | Datos de ejemplo (demo, editables y borrables). |
 | `server.js` | API mínima en Node + Express + Postgres. |
 | `public/` | Panel web en español (`index.html`, `login.html`, `arma-logo.jpg`, `styles.css`, `app.js`). |

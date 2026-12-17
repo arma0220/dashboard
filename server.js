@@ -272,12 +272,39 @@ async function query(sql, params = []) {
 
 // Migración idempotente al arrancar (16 dic 2026): envíos con
 // Redpack/otra, tiempo estimado y destino; facturas con origen
-// (manual SAT / PAC) y notas. Es la misma de db/schema.sql; correrla
-// aquí hace que en Render baste redesplegar, sin SQL a mano. Si la base
-// aún no tiene las tablas, avisa y sigue: hay que aplicar db/schema.sql.
+// (manual SAT / PAC) y notas; y la tabla de reparaciones/servicios
+// (tarjetas de control con conceptos y total, vinculadas a su orden).
+// Es la misma de db/schema.sql; correrla aquí hace que en Render baste
+// redesplegar, sin SQL a mano. Si la base aún no tiene las tablas,
+// avisa y sigue: hay que aplicar db/schema.sql.
+const SQL_REPARACIONES = `
+  CREATE TABLE IF NOT EXISTS reparaciones (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+    customer_name TEXT NOT NULL,
+    customer_phone TEXT,
+    service_type TEXT NOT NULL DEFAULT 'mantenimiento'
+      CHECK (service_type IN ('mantenimiento','reparacion','diagnostico','instalacion','otro')),
+    service_other TEXT,
+    equipment TEXT,
+    description TEXT,
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    total NUMERIC(12,2) NOT NULL DEFAULT 0,
+    stage TEXT NOT NULL DEFAULT 'nueva'
+      CHECK (stage IN ('nueva','diagnostico','en_reparacion','lista','entregada','cancelada')),
+    payment_status TEXT NOT NULL DEFAULT 'pendiente'
+      CHECK (payment_status IN ('pendiente','anticipo','pagado')),
+    received_at DATE,
+    promised_at DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`;
 async function ensureSchema() {
   if (demoMode()) return;
   const statements = [
+    SQL_REPARACIONES,
+    `CREATE INDEX IF NOT EXISTS idx_reparaciones_created_at ON reparaciones (created_at DESC)`,
     `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS estimated_time TEXT`,
     `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS destination TEXT`,
     `ALTER TABLE shipments ADD COLUMN IF NOT EXISTS recipient_name TEXT`,
@@ -295,7 +322,7 @@ async function ensureSchema() {
   ];
   try {
     for (const sql of statements) await pool.query(sql);
-    console.log('Esquema al día (migración de envíos/facturas aplicada).');
+    console.log('Esquema al día (migración de envíos/facturas/reparaciones aplicada).');
   } catch (e) {
     console.error('No se pudo aplicar la migración automática:', e.message);
     console.error('Si es una base nueva, aplica db/schema.sql una vez (ver README).');
@@ -396,6 +423,187 @@ app.delete('/api/orders/:id', async (req, res) => {
     const r = await query(`DELETE FROM orders WHERE id=$1 RETURNING folio`, [idValido(req.params.id)]);
     if (!r.rows.length) return res.status(404).json({ error: 'Orden no encontrada.' });
     res.json({ ok: true, aviso: `Orden ${r.rows[0].folio} eliminada, junto con sus pagos y envíos.` });
+  } catch (e) { responderError(res, e); }
+});
+
+// --- Reparaciones / servicios (tarjetas de control) ------------------------
+// Cada servicio es una tarjeta: cliente, servicio, equipo, conceptos con
+// precio por renglón (ej. limpieza $150 + batería $500 + antivirus $100 +
+// paquetería $100 = $850) y total calculado. Al crearla se crea también su
+// orden vinculada tipo Reparación (mismo cliente, descripción resumida y
+// total) para que pagos, facturas y envíos sigan conectados por folio.
+// Editar actualiza esa misma orden (sin duplicar); eliminar borra también
+// la orden vinculada con sus pagos y envíos, igual que borrar una orden.
+const SERVICIO_TIPOS = ['mantenimiento', 'reparacion', 'diagnostico', 'instalacion', 'otro'];
+const SERVICIO_ETIQUETAS = {
+  mantenimiento: 'Mantenimiento', reparacion: 'Reparación', diagnostico: 'Diagnóstico',
+  instalacion: 'Instalación', otro: 'Otro',
+};
+const SERVICIO_PAGOS = ['pendiente', 'anticipo', 'pagado'];
+// En la orden, "anticipo" equivale a pago "parcial".
+const pagoEnOrden = (p) => (p === 'anticipo' ? 'parcial' : p);
+const fechaValida = (v, campo) => {
+  const s = texto(v);
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) {
+    throw Object.assign(new Error(`${campo} no es una fecha válida.`), { status: 400 });
+  }
+  return s;
+};
+function datosReparacion(body) {
+  const customer_name = texto(body.customer_name);
+  if (!customer_name) throw Object.assign(new Error('Falta el nombre del cliente.'), { status: 400 });
+  const description = texto(body.description);
+  const crudos = Array.isArray(body.items) ? body.items : [];
+  const items = [];
+  for (const crudo of crudos) {
+    if (!crudo || typeof crudo !== 'object') continue;
+    const concepto = texto(crudo.concepto ?? crudo.description ?? crudo.name);
+    const precioCrudo = crudo.precio ?? crudo.price ?? crudo.amount;
+    const precioVacio = precioCrudo === '' || precioCrudo == null;
+    if (!concepto && (precioVacio || Number(precioCrudo) === 0)) continue; // renglón vacío
+    if (!concepto) throw Object.assign(new Error('Escribe el concepto de cada renglón con precio (ej. Limpieza).'), { status: 400 });
+    const precio = Math.round(numero(precioVacio ? 0 : precioCrudo, `El precio de "${concepto}"`) * 100) / 100;
+    items.push({ concepto, precio });
+  }
+  if (!items.length && !description) {
+    throw Object.assign(new Error('Agrega al menos un concepto con su precio, o escribe la descripción del servicio.'), { status: 400 });
+  }
+  // El total SIEMPRE se recalcula en el servidor desde los conceptos.
+  const total = Math.round(items.reduce((suma, i) => suma + i.precio, 0) * 100) / 100;
+  let payment_status = texto(body.payment_status) || 'pendiente';
+  if (payment_status === 'parcial') payment_status = 'anticipo';
+  return {
+    customer_name,
+    customer_phone: texto(body.customer_phone),
+    service_type: opcion(body.service_type, SERVICIO_TIPOS, 'El tipo de servicio', 'mantenimiento'),
+    service_other: texto(body.service_other),
+    equipment: texto(body.equipment),
+    description,
+    items,
+    total,
+    stage: opcion(body.stage, ORDEN_ETAPAS, 'La etapa', 'nueva'),
+    payment_status: opcion(payment_status, SERVICIO_PAGOS, 'El estado de pago', 'pendiente'),
+    received_at: fechaValida(body.received_at, 'La fecha de ingreso'),
+    promised_at: fechaValida(body.promised_at, 'La fecha promesa de entrega'),
+    notes: texto(body.notes),
+  };
+}
+function descripcionOrdenServicio(d) {
+  const servicio = d.service_type === 'otro' && d.service_other
+    ? d.service_other : SERVICIO_ETIQUETAS[d.service_type];
+  const partes = [servicio];
+  if (d.equipment) partes.push(d.equipment);
+  let resumen = partes.join(' · ');
+  if (d.items.length) {
+    resumen += ': ' + d.items.map((i) => `${i.concepto} $${i.precio.toFixed(2)}`).join(' + ');
+  }
+  if (d.description) resumen += ` — ${d.description}`;
+  return resumen.slice(0, 500);
+}
+const SQL_REPARACION_CON_FOLIO = `
+  SELECT r.*, o.folio AS order_folio FROM reparaciones r
+  LEFT JOIN orders o ON o.id = r.order_id`;
+async function conTransaccion(fn) {
+  if (demoMode()) throw new Error('Sin DATABASE_URL: corre en modo demo local sin base de datos.');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const resultado = await fn(client);
+    await client.query('COMMIT');
+    return resultado;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+app.get('/api/reparaciones', async (req, res) => {
+  try {
+    const r = await query(`${SQL_REPARACION_CON_FOLIO} ORDER BY r.id DESC LIMIT 200`);
+    res.json(r.rows);
+  } catch (e) { responderError(res, e); }
+});
+app.post('/api/reparaciones', async (req, res) => {
+  try {
+    const d = datosReparacion(req.body);
+    const creada = await conTransaccion(async (client) => {
+      const orden = await client.query(
+        `INSERT INTO orders (type, customer_name, customer_phone, description, total, stage, payment_status)
+         VALUES ('reparacion',$1,$2,$3,$4,$5,$6) RETURNING *`,
+        [d.customer_name, d.customer_phone, descripcionOrdenServicio(d), d.total, d.stage, pagoEnOrden(d.payment_status)]);
+      const r = await client.query(
+        `INSERT INTO reparaciones (order_id, customer_name, customer_phone, service_type, service_other,
+           equipment, description, items, total, stage, payment_status, received_at, promised_at, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14) RETURNING *`,
+        [orden.rows[0].id, d.customer_name, d.customer_phone, d.service_type, d.service_other,
+         d.equipment, d.description, JSON.stringify(d.items), d.total, d.stage, d.payment_status,
+         d.received_at, d.promised_at, d.notes]);
+      return { ...r.rows[0], order_folio: orden.rows[0].folio };
+    });
+    res.status(201).json(creada);
+  } catch (e) { responderError(res, e); }
+});
+app.put('/api/reparaciones/:id', async (req, res) => {
+  try {
+    const id = idValido(req.params.id);
+    const d = datosReparacion(req.body);
+    const actualizada = await conTransaccion(async (client) => {
+      const actual = await client.query(`SELECT * FROM reparaciones WHERE id=$1 FOR UPDATE`, [id]);
+      if (!actual.rows.length) return null;
+      let orderId = actual.rows[0].order_id;
+      let folio = null;
+      if (orderId) {
+        const orden = await client.query(
+          `UPDATE orders SET type='reparacion', customer_name=$1, customer_phone=$2, description=$3,
+             total=$4, stage=$5, payment_status=$6, updated_at=now()
+           WHERE id=$7 RETURNING folio`,
+          [d.customer_name, d.customer_phone, descripcionOrdenServicio(d), d.total, d.stage, pagoEnOrden(d.payment_status), orderId]);
+        if (!orden.rows.length) orderId = null; // la orden ya no existe: se crea una nueva abajo
+        else folio = orden.rows[0].folio;
+      }
+      if (!orderId) {
+        const orden = await client.query(
+          `INSERT INTO orders (type, customer_name, customer_phone, description, total, stage, payment_status)
+           VALUES ('reparacion',$1,$2,$3,$4,$5,$6) RETURNING id, folio`,
+          [d.customer_name, d.customer_phone, descripcionOrdenServicio(d), d.total, d.stage, pagoEnOrden(d.payment_status)]);
+        orderId = orden.rows[0].id;
+        folio = orden.rows[0].folio;
+      }
+      const r = await client.query(
+        `UPDATE reparaciones SET order_id=$1, customer_name=$2, customer_phone=$3, service_type=$4,
+           service_other=$5, equipment=$6, description=$7, items=$8::jsonb, total=$9, stage=$10,
+           payment_status=$11, received_at=$12, promised_at=$13, notes=$14, updated_at=now()
+         WHERE id=$15 RETURNING *`,
+        [orderId, d.customer_name, d.customer_phone, d.service_type, d.service_other, d.equipment,
+         d.description, JSON.stringify(d.items), d.total, d.stage, d.payment_status,
+         d.received_at, d.promised_at, d.notes, id]);
+      return { ...r.rows[0], order_folio: folio };
+    });
+    if (!actualizada) return res.status(404).json({ error: 'Servicio no encontrado.' });
+    res.json(actualizada);
+  } catch (e) { responderError(res, e); }
+});
+app.delete('/api/reparaciones/:id', async (req, res) => {
+  try {
+    const id = idValido(req.params.id);
+    const aviso = await conTransaccion(async (client) => {
+      const actual = await client.query(
+        `SELECT r.customer_name, r.order_id, o.folio FROM reparaciones r
+         LEFT JOIN orders o ON o.id = r.order_id WHERE r.id=$1`, [id]);
+      if (!actual.rows.length) return null;
+      const { customer_name, order_id, folio } = actual.rows[0];
+      if (order_id) {
+        // Borrar la orden arrastra la tarjeta (FK CASCADE), sus pagos y envíos.
+        await client.query(`DELETE FROM orders WHERE id=$1`, [order_id]);
+      } else {
+        await client.query(`DELETE FROM reparaciones WHERE id=$1`, [id]);
+      }
+      return `Servicio de ${customer_name} eliminado${folio ? `, junto con su orden ${folio}, sus pagos y envíos` : ''}.`;
+    });
+    if (!aviso) return res.status(404).json({ error: 'Servicio no encontrado.' });
+    res.json({ ok: true, aviso });
   } catch (e) { responderError(res, e); }
 });
 
