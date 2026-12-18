@@ -350,6 +350,31 @@ function campoHtml([nombre, etiqueta, tipo, opciones, requerido], fila) {
   return `<label>${esc(etiqueta)}<input name="${nombre}" type="${tipo}" value="${esc(v)}"${step}${req}></label>`;
 }
 
+// Al abrir alta/edición se oculta la lista completa: solo se ve la
+// ficha enfocada. Al guardar o cancelar, la lista vuelve a aparecer.
+function enfocarFormulario() {
+  const lista = document.getElementById('list-slot');
+  if (lista) lista.hidden = true;
+  document.querySelectorAll('#panel .toolbar').forEach((t) => { t.hidden = true; });
+}
+function desenfocarFormulario() {
+  const lista = document.getElementById('list-slot');
+  if (lista) lista.hidden = false;
+  document.querySelectorAll('#panel .toolbar').forEach((t) => { t.hidden = false; });
+}
+function tituloEdicion(fila) {
+  if (!fila) return '';
+  const partes = {
+    orders: [fila.folio, fila.customer_name],
+    products: [fila.name, fila.sku],
+    payments: [fila.order_folio, fila.customer_name],
+    invoices: [fila.folio, fila.customer_name],
+    shipments: [fila.order_folio, fila.tracking_number],
+  }[tab] || [];
+  const texto = partes.filter(Boolean).join(' · ');
+  return texto ? ' · ' + esc(texto) : '';
+}
+
 function mostrarFormulario(fila) {
   const cfg = CAMPOS[tab];
   if (!cfg || !esAdmin()) return;
@@ -357,21 +382,23 @@ function mostrarFormulario(fila) {
   const slot = document.getElementById('form-slot');
   slot.innerHTML = `
     <form id="crud-form" class="crud-form">
-      <h3>${fila ? 'Editar' : cfg.agregar}</h3>
+      <h3>${fila ? 'Editar' + tituloEdicion(fila) : cfg.agregar}</h3>
       <div class="form-grid">${cfg.campos.map((c) => campoHtml(c, fila)).join('')}</div>
       <div class="form-actions">
         <button type="submit">${fila ? 'Guardar cambios' : cfg.agregar}</button>
         <button type="button" class="btn-secundario" data-action="cancelar">Cancelar</button>
       </div>
     </form>`;
-  slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  enfocarFormulario();
+  slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const primero = slot.querySelector('input, select');
-  if (primero) primero.focus();
+  if (primero) primero.focus({ preventScroll: true });
 }
 function ocultarFormulario() {
   editingId = null;
   const slot = document.getElementById('form-slot');
   if (slot) slot.innerHTML = '';
+  desenfocarFormulario();
 }
 
 // --- Reparaciones: tarjetas de control de servicios -------------------------
@@ -423,7 +450,7 @@ function renderReparaciones() {
   if (esAdmin()) {
     html += '<div class="toolbar"><button class="btn-agregar" data-action="agregar">+ Nuevo servicio</button></div>';
   }
-  html += '<div id="form-slot"></div>';
+  html += '<div id="form-slot"></div><div id="list-slot">';
   if (!rowsCache.length) {
     html += `<p>Sin servicios todavía.${esAdmin()
       ? ' Pulsa <strong>+ Nuevo servicio</strong> y captura cliente, equipo y conceptos con su precio; el total se suma solo.'
@@ -431,6 +458,7 @@ function renderReparaciones() {
   } else {
     html += `<div class="rep-grid">${rowsCache.map(tarjetaReparacion).join('')}</div>`;
   }
+  html += '</div>';
   el.innerHTML = html;
 }
 
@@ -464,7 +492,7 @@ function mostrarFormularioReparacion(fila) {
   const slot = document.getElementById('form-slot');
   slot.innerHTML = `
   <form id="reparacion-form" class="crud-form">
-    <h3>${fila ? 'Editar servicio' : 'Nuevo servicio'}</h3>
+    <h3>${fila ? 'Editar servicio · ' + esc(r.customer_name || '') + (r.order_folio ? ' · ' + esc(r.order_folio) : '') : 'Nuevo servicio'}</h3>
     <div class="form-grid">
       <label>Cliente<input name="customer_name" type="text" required placeholder="Ej. Oneida" value="${esc(r.customer_name || '')}"></label>
       <label>Teléfono / WhatsApp<input name="customer_phone" type="tel" value="${esc(r.customer_phone || '')}"></label>
@@ -494,9 +522,10 @@ function mostrarFormularioReparacion(fila) {
     </div>
   </form>`;
   totalConceptosEnVivo();
-  slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  enfocarFormulario();
+  slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const primero = slot.querySelector('input[name="customer_name"]');
-  if (primero) primero.focus();
+  if (primero) primero.focus({ preventScroll: true });
 }
 
 // --- Tabla ------------------------------------------------------------------
@@ -530,7 +559,7 @@ function renderPanel() {
   if (esAdmin() && cfg) {
     html += `<div class="toolbar"><button class="btn-agregar" data-action="agregar">+ ${esc(cfg.agregar)}</button></div>`;
   }
-  html += '<div id="form-slot"></div>';
+  html += '<div id="form-slot"></div><div id="list-slot">';
   if (!rowsCache.length) {
     html += '<p>Sin registros todavía.</p>';
   } else {
@@ -544,6 +573,7 @@ function renderPanel() {
       + '</tbody></table></div>';
   }
   if (GUIAS[tab]) html += GUIAS[tab];
+  html += '</div>';
   el.innerHTML = html;
 }
 

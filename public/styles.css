@@ -113,3 +113,6 @@ th.acciones{background:#141a45}
   .item-row{grid-template-columns:1fr 110px auto}
   .rep-total strong{font-size:21px}
 }
+
+/* Lista oculta mientras se edita una ficha enfocada */
+[hidden]{display:none!important}
