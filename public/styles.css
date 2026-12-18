@@ -116,3 +116,21 @@ th.acciones{background:#141a45}
 
 /* Lista oculta mientras se edita una ficha enfocada */
 [hidden]{display:none!important}
+
+/* --- Descripción: recuadro grande + vista en lista (18 dic 2026) --- */
+.form-grid label.campo-ancho{grid-column:1/-1}
+.form-grid textarea,.rep-campo-ancho textarea{width:100%;min-height:118px;padding:12px;border-radius:8px;border:1px solid #444c85;background:#10153a;color:#fff;font-family:inherit;font-size:15px;line-height:1.5;resize:vertical}
+.form-grid textarea:focus,.rep-campo-ancho textarea:focus{outline:2px solid var(--cyan);outline-offset:1px}
+.desc-preview{display:block;background:var(--card);border:1px solid #333a6b;border-radius:10px;padding:10px 12px;font-weight:400}
+.desc-preview-titulo{display:block;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+.desc-preview-ayuda{color:var(--muted);font-size:13px}
+.desc-lista{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-height:1.45;color:var(--text)}
+.desc-lista li::marker{color:var(--cyan)}
+td.col-descripcion,th.col-descripcion{min-width:260px;max-width:370px;white-space:normal;word-break:break-word}
+.desc-lista-tabla{font-size:13.5px}
+.table-wrap table.tabla-orders{min-width:1040px}
+@media(max-width:600px){
+  .form-grid textarea,.rep-campo-ancho textarea{min-height:132px;font-size:16px}
+  td.col-descripcion,th.col-descripcion{min-width:230px;max-width:300px}
+  .table-wrap table.tabla-orders{min-width:920px}
+}

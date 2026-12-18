@@ -51,13 +51,59 @@ const VALORES = {
 const valor = (campo, v) => (v == null || v === '' ? '—' : esc((VALORES[campo] && VALORES[campo][v]) || v));
 const badge = (campo, v) => `<span class="status status-${esc(v || '')}">${valor(campo, v)}</span>`;
 
+// Descripción en forma de lista (solo vista; el texto guardado no cambia).
+// Separa conceptos cuando vienen con " + " (órdenes vinculadas de
+// Reparaciones: "Mantenimiento · laptop: antivirus $100.00 + office
+// $100.00 + limpieza $100.00"), por saltos de línea, o por comas si hay
+// 3 o más conceptos ("limpieza, cambio de batería, antivirus,
+// paquetería"). Sin separadores claros devuelve un solo renglón, para
+// no partir texto normal ni montos como $1,248.00.
+function descripcionEnLista(texto) {
+  const t = String(texto ?? '').trim();
+  if (!t) return [];
+  let partes;
+  if (/\s\+\s/.test(t)) partes = t.split(/\s\+\s/);
+  else if (/\n/.test(t)) partes = t.split(/\n+/);
+  else if ((t.match(/,\s+(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/g) || []).length >= 2) {
+    partes = t.split(/,\s+(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/);
+  } else partes = [t];
+  partes = partes.map((p) => p.trim().replace(/[.;]+$/, '')).filter(Boolean);
+  // "Mantenimiento · laptop: antivirus $100.00" -> encabezado y concepto
+  // en renglones separados, para que cada concepto se vea en su línea.
+  if (partes.length > 1) {
+    const m = partes[0].match(/^(.+?):\s+(.+)$/);
+    if (m && m[1].length <= 60) partes = [m[1].trim(), m[2].trim(), ...partes.slice(1)];
+  }
+  return partes;
+}
+function descripcionListaHtml(texto, clase) {
+  const items = descripcionEnLista(texto);
+  if (!items.length) return '—';
+  if (items.length === 1) return esc(items[0]);
+  return `<ul class="${clase || 'desc-lista'}">${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
+}
+// Vista previa en lista debajo del recuadro grande de descripción.
+function descripcionPreviewHtml(texto) {
+  const items = descripcionEnLista(texto);
+  if (items.length < 2) {
+    return '<span class="desc-preview-ayuda">Escribe un concepto por renglón, o sepáralos con + , para verlos aquí en lista.</span>';
+  }
+  return '<span class="desc-preview-titulo">Vista en lista</span>'
+    + `<ul class="desc-lista">${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
+}
+function actualizarVistaDescripcion(textarea) {
+  const contenedor = textarea.closest('label');
+  const preview = contenedor && contenedor.querySelector('[data-desc-preview]');
+  if (preview) preview.innerHTML = descripcionPreviewHtml(textarea.value);
+}
+
 // Columnas visibles por pestaña (sin ID; el estado de pago va temprano
 // en Órdenes para que no se pierda de vista).
 const COLUMNAS = {
   orders: [
     ['folio', 'Folio'], ['customer_name', 'Cliente'],
     ['type', 'Tipo', (r) => valor('type', r.type)],
-    ['description', 'Descripción'],
+    ['description', 'Descripción', (r) => descripcionListaHtml(r.description, 'desc-lista desc-lista-tabla'), 'col-descripcion'],
     ['total', 'Total', (r) => money(r.total)],
     ['stage', 'Etapa', (r) => badge('stage', r.stage)],
     ['payment_status', 'Estado de pago', (r) => badge('payment_status', r.payment_status)],
@@ -121,7 +167,7 @@ const CAMPOS = {
       ['customer_phone', 'Teléfono / WhatsApp', 'tel'],
       ['customer_email', 'Correo', 'email'],
       ['customer_rfc', 'RFC del cliente', 'text'],
-      ['description', 'Descripción (equipo / servicio)', 'text'],
+      ['description', 'Descripción (equipo / servicio)', 'textarea-lista'],
       ['total', 'Total MXN', 'number'],
       ['stage', 'Etapa', 'select', opcionesDe(VALORES.stage)],
       ['payment_status', 'Estado de pago', 'select', opcionesDe(VALORES.payment_status)],
@@ -346,6 +392,13 @@ function campoHtml([nombre, etiqueta, tipo, opciones, requerido], fila) {
       `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(txt)}</option>`).join('');
     return `<label>${esc(etiqueta)}<select name="${nombre}"${req}>${html}</select></label>`;
   }
+  if (tipo === 'textarea-lista' || tipo === 'textarea') {
+    // Recuadro grande de varias líneas, ancho completo, con vista en
+    // lista en vivo. El texto se guarda tal cual se escribe.
+    return `<label class="campo-ancho">${esc(etiqueta)}`
+      + `<textarea name="${nombre}" rows="5"${req} placeholder="Ej. Mantenimiento · laptop: limpieza $100.00 + antivirus $100.00 + office $100.00">${esc(v)}</textarea>`
+      + `<span class="desc-preview" data-desc-preview>${descripcionPreviewHtml(v)}</span></label>`;
+  }
   const step = tipo === 'number' ? ' step="0.01" min="0"' : '';
   return `<label>${esc(etiqueta)}<input name="${nombre}" type="${tipo}" value="${esc(v)}"${step}${req}></label>`;
 }
@@ -505,7 +558,8 @@ function mostrarFormularioReparacion(fila) {
       <label>Fecha promesa de entrega<input name="promised_at" type="date" value="${esc(r.promised_at ? String(r.promised_at).slice(0, 10) : '')}"></label>
     </div>
     <label class="rep-campo-ancho">Descripción general
-      <textarea name="description" rows="2" placeholder="Ej. limpieza, cambio de batería, antivirus, paquetería">${esc(r.description || '')}</textarea>
+      <textarea name="description" rows="4" placeholder="Ej. limpieza, cambio de batería, antivirus, paquetería">${esc(r.description || '')}</textarea>
+      <span class="desc-preview" data-desc-preview>${descripcionPreviewHtml(r.description || '')}</span>
     </label>
     <div class="rep-conceptos">
       <h4>Cotización por conceptos</h4>
@@ -563,12 +617,12 @@ function renderPanel() {
   if (!rowsCache.length) {
     html += '<p>Sin registros todavía.</p>';
   } else {
-    html += '<div class="table-wrap"><table><thead><tr>'
-      + columnas.map(([, etiqueta]) => `<th>${esc(etiqueta)}</th>`).join('')
+    html += `<div class="table-wrap"><table class="tabla-${esc(tab)}"><thead><tr>`
+      + columnas.map(([, etiqueta, , clase]) => `<th${clase ? ` class="${clase}"` : ''}>${esc(etiqueta)}</th>`).join('')
       + (conAcciones ? '<th class="acciones">Acciones</th>' : '')
       + '</tr></thead><tbody>'
       + rowsCache.map((r) => '<tr>'
-        + columnas.map(([campo, , formato]) => `<td>${formato ? formato(r) : (r[campo] == null || r[campo] === '' ? '—' : esc(r[campo]))}</td>`).join('')
+        + columnas.map(([campo, , formato, clase]) => `<td${clase ? ` class="${clase}"` : ''}>${formato ? formato(r) : (r[campo] == null || r[campo] === '' ? '—' : esc(r[campo]))}</td>`).join('')
         + accionesHtml(r) + '</tr>').join('')
       + '</tbody></table></div>';
   }
@@ -662,6 +716,7 @@ document.getElementById('panel').addEventListener('click', async (e) => {
 
 document.getElementById('panel').addEventListener('input', (e) => {
   if (e.target.classList && e.target.classList.contains('item-precio')) totalConceptosEnVivo();
+  if (e.target.tagName === 'TEXTAREA' && e.target.name === 'description') actualizarVistaDescripcion(e.target);
 });
 
 document.getElementById('panel').addEventListener('submit', async (e) => {
