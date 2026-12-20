@@ -134,3 +134,27 @@ td.col-descripcion,th.col-descripcion{min-width:260px;max-width:370px;white-spac
   td.col-descripcion,th.col-descripcion{min-width:230px;max-width:300px}
   .table-wrap table.tabla-orders{min-width:920px}
 }
+
+/* --- Órdenes: renglones Servicio | Costo (18 dic 2026) --- */
+.form-grid .campo-ancho{grid-column:1/-1}
+.orden-conceptos{background:var(--card);border:1px solid #333a6b;border-radius:12px;padding:14px;display:grid;gap:10px}
+.orden-conceptos-titulo{font-size:13px;font-weight:800;color:var(--text);letter-spacing:.02em}
+.orden-conceptos label{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--muted)}
+.orden-conceptos input,.orden-conceptos textarea{width:100%;min-width:0}
+.orden-conceptos textarea{min-height:74px;padding:10px;border-radius:8px;border:1px solid #444c85;background:#10153a;color:#fff;font-family:inherit;font-size:15px;line-height:1.5;resize:vertical}
+.orden-items-head,.orden-item-row{display:grid;grid-template-columns:1fr 150px auto;gap:8px;align-items:center}
+.orden-items-head{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:0 2px}
+.orden-items-head .orden-col-costo{text-align:right}
+.orden-item-row{margin-bottom:8px}
+.orden-item-row input{width:100%;min-width:0}
+.orden-costo{text-align:right;font-variant-numeric:tabular-nums}
+.orden-conceptos-pie{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.orden-suma{display:flex;align-items:baseline;gap:10px;color:var(--muted);font-size:13px;font-weight:700}
+.orden-suma strong{font-size:22px;color:var(--cyan);font-variant-numeric:tabular-nums}
+.total-ayuda{display:block;color:var(--muted);font-size:12px;font-weight:400;line-height:1.4}
+input[data-total-orden][readonly]{opacity:.75;border-color:var(--cyan)}
+@media(max-width:600px){
+  .orden-items-head,.orden-item-row{grid-template-columns:1fr 105px auto}
+  .orden-conceptos{padding:12px}
+  .orden-suma strong{font-size:20px}
+}

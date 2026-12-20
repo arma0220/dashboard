@@ -97,6 +97,136 @@ function actualizarVistaDescripcion(textarea) {
   if (preview) preview.innerHTML = descripcionPreviewHtml(textarea.value);
 }
 
+// --- Órdenes: descripción por renglones Servicio | Costo ------------------
+// El control principal al agregar/editar una orden es por renglones,
+// como los conceptos de Reparaciones: servicio en una columna y costo
+// en otra, con el total sumado en vivo. Al guardar se reconstruye la
+// descripción en el formato de siempre ("Encabezado: servicio $costo +
+// servicio $costo — nota"), así no se rompen los datos existentes ni
+// la orden vinculada de Reparaciones.
+const SERVICIOS_COMUNES = [
+  'Limpieza', 'Cambio de batería', 'Antivirus', 'Paquetería', 'Office',
+  'Memoria RAM', 'Diagnóstico', 'Mantenimiento', 'Formateo',
+  'Instalación de Windows', 'Disco SSD', 'Pantalla', 'Teclado',
+  'Fuente de poder', 'Respaldo de archivos',
+];
+const datalistServicios = () => '<datalist id="servicios-comunes">'
+  + SERVICIOS_COMUNES.map((s) => `<option value="${esc(s)}"></option>`).join('') + '</datalist>';
+
+// Separa una descripción guardada en encabezado, renglones
+// servicio/costo y nota libre, sin perder texto:
+// "Mantenimiento · laptop: antivirus $100.00 + office $100.00 — trae
+// cargador" -> encabezado "Mantenimiento · laptop", renglones
+// antivirus/100 y office/100, nota "trae cargador". Una descripción
+// sin precios (ej. venta o texto corrido) queda como nota libre y el
+// total se sigue editando a mano.
+function parseDescripcionConceptos(texto) {
+  const t = String(texto ?? '').trim();
+  if (!t) return { encabezado: '', conceptos: [], nota: '' };
+  let cuerpo = t;
+  let nota = '';
+  const corteNota = cuerpo.lastIndexOf(' — ');
+  if (corteNota > 0 && /\$\s*[\d,]+(?:\.\d{1,2})?\s*$/.test(cuerpo.slice(0, corteNota))) {
+    nota = cuerpo.slice(corteNota + 3).trim();
+    cuerpo = cuerpo.slice(0, corteNota).trim();
+  }
+  let segmentos;
+  let separador = 'ninguno';
+  if (/\s\+\s/.test(cuerpo)) { segmentos = cuerpo.split(/\s\+\s/); separador = 'mas'; }
+  else if (/\n/.test(cuerpo)) { segmentos = cuerpo.split(/\n+/); separador = 'lineas'; }
+  else if ((cuerpo.match(/,\s+(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/g) || []).length >= 2
+    || ((cuerpo.match(/,\s+(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][^,]*\$\s*[\d,]+)/g) || []).length >= 1
+      && /\$\s*[\d,]+(?:\.\d{1,2})?/.test(cuerpo))) {
+    segmentos = cuerpo.split(/,\s+(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/);
+    separador = 'comas';
+  } else segmentos = [cuerpo];
+  segmentos = segmentos.map((s) => s.trim()).filter(Boolean);
+
+  let encabezado = '';
+  const mEncabezado = segmentos[0] && segmentos[0].match(/^(.+?):\s+(.+)$/);
+  if (mEncabezado && mEncabezado[1].length <= 60
+    && (segmentos.length > 1 || /\$\s*[\d,]+(?:\.\d{1,2})?\s*$/.test(mEncabezado[2]))) {
+    encabezado = mEncabezado[1].trim();
+    segmentos = [mEncabezado[2].trim(), ...segmentos.slice(1)];
+  }
+  const conceptos = segmentos.map((seg) => {
+    const m = seg.match(/^(.*?)\s*\$\s*([\d,]+(?:\.\d{1,2})?)$/);
+    if (m && m[1].trim()) {
+      return { servicio: m[1].trim(), costo: m[2].replace(/,/g, '') };
+    }
+    return { servicio: seg, costo: '' };
+  });
+  const conCosto = conceptos.filter((c) => c.costo !== '');
+  // Sin encabezado se exigen 2+ renglones con costo para tratarlo como
+  // conceptos; un solo texto con precio (ej. una venta) queda como nota.
+  if (!encabezado && conCosto.length < 2
+    && !(conCosto.length === 0 && conceptos.length >= 2 && separador !== 'mas')) {
+    return { encabezado: '', conceptos: [], nota: t };
+  }
+  if (!conCosto.length && conceptos.length < 2) return { encabezado: '', conceptos: [], nota: t };
+  return { encabezado, conceptos, nota };
+}
+function construirDescripcionOrden(encabezado, conceptos, nota) {
+  const segmentos = conceptos.map((c) => (c.costo === '' || c.costo == null
+    ? c.servicio : `${c.servicio} $${Number(c.costo).toFixed(2)}`));
+  let descripcion = encabezado && segmentos.length
+    ? `${encabezado}: ${segmentos.join(' + ')}`
+    : (segmentos.join(' + ') || encabezado || '');
+  if (nota) descripcion = descripcion ? `${descripcion} — ${nota}` : nota;
+  return descripcion;
+}
+function renglonServicioCosto(concepto) {
+  return `<div class="orden-item-row">
+    <input class="orden-servicio" type="text" list="servicios-comunes"
+      placeholder="Servicio (ej. Limpieza)" value="${esc(concepto ? concepto.servicio : '')}">
+    <input class="orden-costo" type="number" step="0.01" min="0"
+      placeholder="0.00" value="${concepto ? esc(concepto.costo) : ''}">
+    <button type="button" class="btn-mini btn-peligro" data-action="orden-item-quitar" title="Quitar renglón">✕</button>
+  </div>`;
+}
+function conceptosOrdenEnFormulario(form) {
+  return [...form.querySelectorAll('.orden-item-row')].map((renglon) => ({
+    servicio: renglon.querySelector('.orden-servicio').value.trim(),
+    costo: renglon.querySelector('.orden-costo').value.trim(),
+  })).filter((c) => c.servicio || c.costo !== '');
+}
+// Suma en vivo de los costos. Si hay costos capturados, el Total MXN
+// se actualiza solo y queda bloqueado; sin costos (ej. una venta) el
+// total se edita a mano como antes. Al precargar una orden cuyo total
+// guardado no coincide con la suma, no se pisa ese total hasta que el
+// usuario toque un costo o quite un renglón.
+function actualizarTotalOrden(forzarAuto) {
+  const form = document.getElementById('crud-form');
+  if (!form) return;
+  const sumaEl = form.querySelector('#orden-suma');
+  const totalInput = form.querySelector('[data-total-orden]');
+  if (!sumaEl || !totalInput) return;
+  let suma = 0;
+  let hayCosto = false;
+  form.querySelectorAll('.orden-costo').forEach((input) => {
+    if (input.value.trim() === '') return;
+    hayCosto = true;
+    const n = Number(input.value);
+    if (Number.isFinite(n) && n > 0) suma += n;
+  });
+  suma = Math.round(suma * 100) / 100;
+  sumaEl.textContent = money(suma);
+  const ayuda = form.querySelector('#total-ayuda');
+  if (hayCosto && (forzarAuto || totalInput.dataset.autoTotal === '1')) {
+    totalInput.value = suma.toFixed(2);
+    totalInput.readOnly = true;
+    totalInput.dataset.autoTotal = '1';
+    if (ayuda) ayuda.textContent = 'Se calcula solo sumando los costos de arriba.';
+  } else if (!hayCosto) {
+    totalInput.readOnly = false;
+    totalInput.dataset.autoTotal = '0';
+    if (ayuda) ayuda.textContent = 'Sin costos por servicio, escribe el total a mano.';
+  } else {
+    totalInput.readOnly = false;
+    if (ayuda) ayuda.textContent = `La suma de servicios es ${money(suma)}; el total guardado se conserva hasta que edites un costo.`;
+  }
+}
+
 // Columnas visibles por pestaña (sin ID; el estado de pago va temprano
 // en Órdenes para que no se pierda de vista).
 const COLUMNAS = {
@@ -167,7 +297,7 @@ const CAMPOS = {
       ['customer_phone', 'Teléfono / WhatsApp', 'tel'],
       ['customer_email', 'Correo', 'email'],
       ['customer_rfc', 'RFC del cliente', 'text'],
-      ['description', 'Descripción (equipo / servicio)', 'textarea-lista'],
+      ['description', 'Descripción por servicios', 'conceptos-orden'],
       ['total', 'Total MXN', 'number'],
       ['stage', 'Etapa', 'select', opcionesDe(VALORES.stage)],
       ['payment_status', 'Estado de pago', 'select', opcionesDe(VALORES.payment_status)],
@@ -392,6 +522,26 @@ function campoHtml([nombre, etiqueta, tipo, opciones, requerido], fila) {
       `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(txt)}</option>`).join('');
     return `<label>${esc(etiqueta)}<select name="${nombre}"${req}>${html}</select></label>`;
   }
+  if (tipo === 'conceptos-orden') {
+    const parsed = parseDescripcionConceptos(v);
+    const renglones = parsed.conceptos.length ? parsed.conceptos : [{}, {}, {}];
+    return `<div class="campo-ancho orden-conceptos">
+      <span class="orden-conceptos-titulo">${esc(etiqueta)}</span>
+      <label>Encabezado (servicio · equipo)
+        <input name="_encabezado" type="text" placeholder="Ej. Mantenimiento · laptop" value="${esc(parsed.encabezado)}">
+      </label>
+      <div class="orden-items-head" aria-hidden="true"><span>Servicio</span><span class="orden-col-costo">Costo</span><span></span></div>
+      <div id="orden-item-rows">${renglones.map(renglonServicioCosto).join('')}</div>
+      ${datalistServicios()}
+      <div class="orden-conceptos-pie">
+        <button type="button" class="btn-mini" data-action="orden-item-agregar">+ Agregar servicio</button>
+        <div class="orden-suma"><span>Suma de servicios</span><strong id="orden-suma">${money(0)}</strong></div>
+      </div>
+      <label>Nota / descripción general
+        <textarea name="_nota" rows="3" placeholder="Texto libre: falla reportada, accesorios que trae, etc.">${esc(parsed.nota)}</textarea>
+      </label>
+    </div>`;
+  }
   if (tipo === 'textarea-lista' || tipo === 'textarea') {
     // Recuadro grande de varias líneas, ancho completo, con vista en
     // lista en vivo. El texto se guarda tal cual se escribe.
@@ -400,6 +550,10 @@ function campoHtml([nombre, etiqueta, tipo, opciones, requerido], fila) {
       + `<span class="desc-preview" data-desc-preview>${descripcionPreviewHtml(v)}</span></label>`;
   }
   const step = tipo === 'number' ? ' step="0.01" min="0"' : '';
+  if (tab === 'orders' && nombre === 'total') {
+    return `<label>${esc(etiqueta)}<input name="${nombre}" type="${tipo}" value="${esc(v)}"${step}${req} data-total-orden>`
+      + '<span class="total-ayuda" id="total-ayuda"></span></label>';
+  }
   return `<label>${esc(etiqueta)}<input name="${nombre}" type="${tipo}" value="${esc(v)}"${step}${req}></label>`;
 }
 
@@ -442,6 +596,18 @@ function mostrarFormulario(fila) {
         <button type="button" class="btn-secundario" data-action="cancelar">Cancelar</button>
       </div>
     </form>`;
+  if (tab === 'orders') {
+    const totalInput = slot.querySelector('[data-total-orden]');
+    const conceptos = fila ? parseDescripcionConceptos(fila.description).conceptos : [];
+    const suma = Math.round(conceptos.reduce((acc, c) => acc + (Number(c.costo) || 0), 0) * 100) / 100;
+    const totalGuardado = fila ? Number(fila.total) || 0 : 0;
+    // Automático si es orden nueva, si el total guardado ya es la suma
+    // o si todavía no tenía total; si difiere, se conserva el guardado.
+    if (totalInput) {
+      totalInput.dataset.autoTotal = (!fila || totalGuardado === 0 || totalGuardado === suma) ? '1' : '0';
+    }
+    actualizarTotalOrden(false);
+  }
   enfocarFormulario();
   slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const primero = slot.querySelector('input, select');
@@ -517,7 +683,7 @@ function renderReparaciones() {
 
 function renglonConcepto(item) {
   return `<div class="item-row">
-    <input class="item-concepto" type="text" placeholder="Concepto (ej. Limpieza)" value="${esc(item ? item.concepto : '')}">
+    <input class="item-concepto" type="text" list="servicios-comunes" placeholder="Concepto (ej. Limpieza)" value="${esc(item ? item.concepto : '')}">
     <input class="item-precio" type="number" step="0.01" min="0" placeholder="Precio" value="${item ? esc(item.precio) : ''}">
     <button type="button" class="btn-mini btn-peligro" data-action="item-quitar" title="Quitar renglón">✕</button>
   </div>`;
@@ -564,6 +730,7 @@ function mostrarFormularioReparacion(fila) {
     <div class="rep-conceptos">
       <h4>Cotización por conceptos</h4>
       <div id="item-rows">${renglones.map(renglonConcepto).join('')}</div>
+      ${datalistServicios()}
       <button type="button" class="btn-mini" data-action="item-agregar">+ Agregar concepto</button>
       <div class="rep-total rep-total-form"><span>Total</span><strong id="rep-total">${money(r.total || 0)}</strong></div>
     </div>
@@ -657,6 +824,17 @@ document.getElementById('panel').addEventListener('click', async (e) => {
   const id = Number(boton.dataset.id);
   const fila = rowsCache.find((r) => Number(r.id) === id);
   try {
+    if (accion === 'orden-item-agregar') {
+      document.getElementById('orden-item-rows').insertAdjacentHTML('beforeend', renglonServicioCosto(null));
+      const filas = document.querySelectorAll('#orden-item-rows .orden-servicio');
+      if (filas.length) filas[filas.length - 1].focus();
+      return;
+    }
+    if (accion === 'orden-item-quitar') {
+      const renglon = boton.closest('.orden-item-row');
+      if (renglon) renglon.remove();
+      actualizarTotalOrden(true); return;
+    }
     if (accion === 'item-agregar') {
       document.getElementById('item-rows').insertAdjacentHTML('beforeend', renglonConcepto(null));
       totalConceptosEnVivo(); return;
@@ -716,6 +894,7 @@ document.getElementById('panel').addEventListener('click', async (e) => {
 
 document.getElementById('panel').addEventListener('input', (e) => {
   if (e.target.classList && e.target.classList.contains('item-precio')) totalConceptosEnVivo();
+  if (e.target.classList && e.target.classList.contains('orden-costo')) actualizarTotalOrden(true);
   if (e.target.tagName === 'TEXTAREA' && e.target.name === 'description') actualizarVistaDescripcion(e.target);
 });
 
@@ -743,6 +922,24 @@ document.getElementById('panel').addEventListener('submit', async (e) => {
   if (e.target.id !== 'crud-form') return;
   e.preventDefault();
   const datos = Object.fromEntries(new FormData(e.target));
+  if (tab === 'orders') {
+    const conceptos = conceptosOrdenEnFormulario(e.target);
+    const sinServicio = conceptos.find((c) => !c.servicio && c.costo !== '');
+    if (sinServicio) { alert('Escribe el servicio de cada renglón con costo (ej. Limpieza).'); return; }
+    const costoInvalido = conceptos.find((c) => c.costo !== ''
+      && (!Number.isFinite(Number(c.costo)) || Number(c.costo) < 0));
+    if (costoInvalido) { alert('Los costos no pueden ser negativos.'); return; }
+    datos.description = construirDescripcionOrden(
+      String(datos._encabezado || '').trim(), conceptos, String(datos._nota || '').trim());
+    delete datos._encabezado;
+    delete datos._nota;
+    const hayCosto = conceptos.some((c) => c.costo !== '');
+    const totalInput = e.target.querySelector('[data-total-orden]');
+    if (hayCosto && totalInput && totalInput.dataset.autoTotal === '1') {
+      const suma = Math.round(conceptos.reduce((acc, c) => acc + (Number(c.costo) || 0), 0) * 100) / 100;
+      datos.total = suma.toFixed(2);
+    }
+  }
   try {
     if (editingId) await apiJson(`/api/${tab}/${editingId}`, 'PUT', datos);
     else await apiJson(`/api/${tab}`, 'POST', datos);
