@@ -164,3 +164,34 @@ input[data-total-orden][readonly]{opacity:.75;border-color:var(--cyan)}
   .orden-conceptos{padding:12px}
   .orden-suma strong{font-size:20px}
 }
+
+/* --- Tablas como tarjetas en celular (22 dic 2026) ---
+   Causa del reporte "en Inventario propio solo se ven los botones":
+   la tabla medía mínimo 680px en celular y la columna Acciones,
+   fija a la derecha con 4 botones en una línea (+ Stock, − Stock,
+   Editar, Eliminar), tapaba las columnas de datos. En pantallas
+   chicas cada fila ahora es una tarjeta etiqueta/valor y los
+   botones van abajo, sin tapar nada. Aplica a todas las tablas
+   (Órdenes, Inventario, Pagos, Facturas, Envíos, Proveedores,
+   Conexiones); en computadora la tabla no cambia.
+   Marcador: inventario-celular-tarjetas */
+@media(max-width:700px){
+  .table-wrap{overflow:visible;border:0;border-radius:0}
+  .table-wrap table,.table-wrap table.tabla-orders{min-width:0;width:100%}
+  .table-wrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .table-wrap tbody{display:grid;gap:12px}
+  .table-wrap tr{display:flex;flex-direction:column;background:#10153a;border:1px solid #333a6b;border-radius:14px;padding:10px 14px}
+  .table-wrap td{display:grid;grid-template-columns:minmax(104px,38%) 1fr;gap:10px;align-items:start;padding:7px 0;border-bottom:1px solid rgba(51,58,107,.65);font-size:14px;word-break:break-word}
+  .table-wrap td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;padding-top:2px}
+  .table-wrap td:last-child{border-bottom:0}
+  .table-wrap td .status{justify-self:start}
+  .table-wrap td.col-descripcion{min-width:0;max-width:none}
+  .table-wrap td.col-descripcion .desc-lista{margin:0}
+  /* Título de la tarjeta: producto en Inventario, folio en el resto */
+  .table-wrap td[data-campo="name"],.table-wrap td[data-campo="folio"],.table-wrap td[data-campo="order_folio"]{order:-1;font-size:17px;font-weight:800}
+  .table-wrap td[data-campo="name"]::before,.table-wrap td[data-campo="folio"]::before,.table-wrap td[data-campo="order_folio"]::before{padding-top:5px}
+  /* Botones abajo de la tarjeta, ya no fijos ni tapando datos */
+  .table-wrap td.acciones{order:99;position:static;display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;background:transparent;box-shadow:none;white-space:normal}
+  .table-wrap td.acciones::before{display:none}
+  .table-wrap td.acciones .btn-mini{flex:1 1 42%;margin:0;padding:10px 8px;font-size:14px;min-height:42px}
+}

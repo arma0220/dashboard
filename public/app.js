@@ -767,7 +767,7 @@ function accionesHtml(r) {
     botones.push(`<button class="btn-mini" data-action="editar" data-id="${r.id}">Editar</button>`);
     botones.push(`<button class="btn-mini btn-peligro" data-action="eliminar" data-id="${r.id}">Eliminar</button>`);
   }
-  return botones.length ? `<td class="acciones">${botones.join(' ')}</td>` : '';
+  return botones.length ? `<td class="acciones" data-label="Acciones">${botones.join(' ')}</td>` : '';
 }
 
 function renderPanel() {
@@ -788,8 +788,11 @@ function renderPanel() {
       + columnas.map(([, etiqueta, , clase]) => `<th${clase ? ` class="${clase}"` : ''}>${esc(etiqueta)}</th>`).join('')
       + (conAcciones ? '<th class="acciones">Acciones</th>' : '')
       + '</tr></thead><tbody>'
+      // data-label/data-campo: en celular cada fila se vuelve tarjeta
+      // con etiqueta y valor (ver styles.css, "tarjetas en celular"),
+      // para que la columna Acciones no tape los datos.
       + rowsCache.map((r) => '<tr>'
-        + columnas.map(([campo, , formato, clase]) => `<td${clase ? ` class="${clase}"` : ''}>${formato ? formato(r) : (r[campo] == null || r[campo] === '' ? '—' : esc(r[campo]))}</td>`).join('')
+        + columnas.map(([campo, etiqueta, formato, clase]) => `<td data-campo="${esc(campo)}" data-label="${esc(etiqueta)}"${clase ? ` class="${clase}"` : ''}>${formato ? formato(r) : (r[campo] == null || r[campo] === '' ? '—' : esc(r[campo]))}</td>`).join('')
         + accionesHtml(r) + '</tr>').join('')
       + '</tbody></table></div>';
   }
